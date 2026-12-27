@@ -14,6 +14,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ListAdmin returns filtered courses for admin management.
@@ -241,7 +242,8 @@ func (s *Service) UpdateWithThumbnail(ctx context.Context, actorID, courseID int
 		var oldStatus, oldAudience string
 		var oldReqLessons, oldReqAssess, oldReqAttend bool
 		var oldMinScore *float64
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(thumbnail_storage_key, ''), status, audience, require_mandatory_lessons, require_assessments, require_attendance, min_assessment_score::float8 FROM courses WHERE id = $1 FOR UPDATE`, courseID).Scan(&oldKey, &oldStatus, &oldAudience, &oldReqLessons, &oldReqAssess, &oldReqAttend, &oldMinScore); err != nil {
+		var updatedAt time.Time
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(thumbnail_storage_key, ''), status, audience, require_mandatory_lessons, require_assessments, require_attendance, min_assessment_score::float8, updated_at FROM courses WHERE id = $1 FOR UPDATE`, courseID).Scan(&oldKey, &oldStatus, &oldAudience, &oldReqLessons, &oldReqAssess, &oldReqAttend, &oldMinScore, &updatedAt); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -249,6 +251,9 @@ func (s *Service) UpdateWithThumbnail(ctx context.Context, actorID, courseID int
 		}
 		if err := ensureAdminTx(ctx, tx, actorID); err != nil {
 			return err
+		}
+		if in.Version != "" && in.Version != courseVersion(updatedAt) {
+			return ErrStaleCourse
 		}
 		const q = `
 			UPDATE courses

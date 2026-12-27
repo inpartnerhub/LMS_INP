@@ -2,6 +2,7 @@ package course
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -83,5 +84,48 @@ func TestWarnsWhenCourseMinimumIsAbovePassingScores(t *testing.T) {
 	quiz(90, true, true) // average is now exactly 80
 	if warned() {
 		t.Error("warned although passing every quiz reaches the minimum")
+	}
+}
+
+// Two admins editing the same course: the second save must not silently undo
+// the first one.
+func TestStaleCourseFormIsRefused(t *testing.T) {
+	ctx, _, svc, adminID, courseID, in := newAdminCourse(t)
+	title := func() (string, string) {
+		t.Helper()
+		c, err := svc.GetByID(ctx, courseID)
+		if err != nil {
+			t.Fatalf("get course: %v", err)
+		}
+		return c.Title, c.Version()
+	}
+	_, opened := title() // both admins open the form now
+	first, second := in, in
+	first.Title, first.Version = "Judul Admin A", opened
+	second.Title, second.Version = "Judul Admin B", opened
+
+	if err := svc.UpdateWithThumbnail(ctx, adminID, courseID, first, nil, ""); err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	err := svc.UpdateWithThumbnail(ctx, adminID, courseID, second, nil, "")
+	if !errors.Is(err, ErrStaleCourse) || mapCourseErrorStatus(err) != 409 {
+		t.Fatalf("second save: err = %v, want ErrStaleCourse as 409", err)
+	}
+	got, reloaded := title()
+	if got != "Judul Admin A" {
+		t.Fatalf("title = %q, the first save was lost", got)
+	}
+	second.Version = reloaded
+	if err := svc.UpdateWithThumbnail(ctx, adminID, courseID, second, nil, ""); err != nil {
+		t.Fatalf("save after reloading: %v", err)
+	}
+	// Changing the status from the list also counts as a change.
+	_, opened = title()
+	if err := svc.UpdateStatus(ctx, adminID, courseID, "archived", ""); err != nil {
+		t.Fatalf("update status: %v", err)
+	}
+	second.Version = opened
+	if err := svc.UpdateWithThumbnail(ctx, adminID, courseID, second, nil, ""); !errors.Is(err, ErrStaleCourse) {
+		t.Fatalf("save after a status change: err = %v, want ErrStaleCourse", err)
 	}
 }

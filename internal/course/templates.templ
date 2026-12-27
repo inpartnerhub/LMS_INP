@@ -975,6 +975,7 @@ templ EditCoursePage(c Course, in SaveInput, instructors []InstructorInfo, eligi
 			}
 			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/courses/%d", c.ID)) } enctype="multipart/form-data" class="inp-surface flex flex-col">
 				<input type="hidden" name="csrf_token" value={ web.CSRFTokenFromContext(ctx) }/>
+				<input type="hidden" name="version" value={ in.Version }/>
 				<div class="grid grid-cols-1 xl:grid-cols-3">
 					<section class="xl:col-span-2 p-5 sm:p-6 flex flex-col gap-4">
 						<h2 class="text-base font-bold text-inp-ink">Informasi Kursus</h2>
