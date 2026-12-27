@@ -88,6 +88,7 @@ func TestMapErrorStatus(t *testing.T) {
 		ErrPDFInProgress:          http.StatusServiceUnavailable,
 		ErrEnrollmentNotCompleted: http.StatusUnprocessableEntity,
 		ErrReasonRequired:         http.StatusUnprocessableEntity,
+		ErrForbidden:              http.StatusForbidden,
 		errors.New("boom"):        http.StatusInternalServerError,
 	}
 	for err, want := range cases {
