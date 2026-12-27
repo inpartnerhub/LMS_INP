@@ -644,6 +644,10 @@ templ AttemptResultPage(r AttemptResultView) {
 				<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d", r.CourseID)) } class="btn btn-outline">Kembali ke Kursus</a>
 			</section>
 
+			if r.Notice != "" {
+				<div class="alert alert-info text-sm" role="status"><span>{ r.Notice }</span></div>
+			}
+
 			<section class={ "inp-surface p-6 flex flex-wrap items-center justify-between gap-4", templ.KV("border-t-2 border-t-inp-success", r.Passed), templ.KV("border-t-2 border-t-inp-danger", !r.Passed) }>
 				<div>
 					<div class="text-xs font-semibold text-inp-muted">Nilai Akhir Anda</div>

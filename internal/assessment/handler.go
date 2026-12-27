@@ -414,6 +414,9 @@ func (h *Handler) takeAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view, err := h.svc.GetAttemptForTaking(r.Context(), p.UserID, attemptID)
+	if redirectToGradedResult(w, r, attemptID, err) {
+		return
+	}
 	if err != nil {
 		web.Render(w, r, mapErrorStatus(err), web.ErrorPage("Percobaan Tidak Dapat Diakses", web.SafeErrorMessage(mapErrorStatus(err), err), "/my-courses"))
 		return
@@ -437,6 +440,9 @@ func (h *Handler) submitAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	courseID, err := h.svc.SubmitAttempt(r.Context(), p.UserID, attemptID, selected, web.ClientIP(r))
+	if redirectToGradedResult(w, r, attemptID, err) {
+		return
+	}
 	if err != nil {
 		backURL := "/my-courses"
 		if courseID > 0 {
@@ -447,6 +453,24 @@ func (h *Handler) submitAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	web.Redirect(w, r, fmt.Sprintf("/learn/attempts/%d/result", attemptID))
+}
+
+// redirectToGradedResult sends the learner to the result when the attempt is
+// already over: the server has graded the autosaved answers by then, so an
+// error page would wrongly suggest that the work is lost. Both errors are only
+// returned to the owner of the attempt.
+func redirectToGradedResult(w http.ResponseWriter, r *http.Request, attemptID int64, err error) bool {
+	var notice string
+	switch {
+	case errors.Is(err, ErrAttemptExpired):
+		notice = "timeup"
+	case errors.Is(err, ErrAttemptClosed):
+		notice = "closed"
+	default:
+		return false
+	}
+	web.Redirect(w, r, fmt.Sprintf("/learn/attempts/%d/result?notice=%s", attemptID, notice))
+	return true
 }
 
 // parseSelectedAnswers reads q_<questionID>=<optionID> form fields. It is
@@ -533,6 +557,12 @@ func (h *Handler) attemptResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	switch r.URL.Query().Get("notice") {
+	case "timeup":
+		res.Notice = "Waktu pengerjaan habis. Jawaban yang sudah tersimpan otomatis telah dikirim dan dinilai."
+	case "closed":
+		res.Notice = "Percobaan ini sudah dikirim atau ditutup sebelumnya. Berikut hasilnya."
+	}
 	web.Render(w, r, http.StatusOK, AttemptResultPage(res))
 }
 
