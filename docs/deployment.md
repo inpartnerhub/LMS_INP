@@ -129,7 +129,7 @@ Variabel aplikasi terkini (template `production.env.example` adalah sumber keben
 
 **Cookie `__Host-`:** di production aplikasi otomatis memberi prefix `__Host-` pada `SESSION_COOKIE_NAME` (mis. `inpartner_session` menjadi `__Host-inpartner_session`); jangan menulis prefix itu manual di env. Deploy pertama yang memperkenalkan prefix ini membuat semua user **logout sekali** (cookie lama tidak lagi dibaca) — umumkan ke pengguna, ini bukan insiden.
 
-**Urutan migration:** jalankan SEMUA migration `00003`–`00015` sampai versi terakhir **sebelum** binary baru melayani traffic (`deploy-release.sh` menghentikan aplikasi selama `migrate up`). Catat `migrate version` sebelum dan sesudah.
+**Urutan migration:** jalankan SEMUA migration `00003`–`00016` sampai versi terakhir **sebelum** binary baru melayani traffic (`deploy-release.sh` menghentikan aplikasi selama `migrate up`). Catat `migrate version` sebelum dan sesudah.
 
 ### Inisialisasi rilis pertama
 
@@ -352,6 +352,7 @@ Syarat semuanya: `--schema-from` cocok dengan versi skema **hidup** (`migrate ve
 
 | Down | Akibat |
 |---|---|
+| `00016` | Menghapus tabel `assessment_extra_attempts` (percobaan kuis tambahan yang pernah diberikan hilang; percobaan yang sudah dikerjakan dan nilainya tetap ada). |
 | `00015` | Menghapus tabel `user_identities` (semua hubungan akun Google terhapus; login password tidak terpengaruh, pengguna perlu menghubungkan ulang). |
 | `00014` | Menghapus tabel `user_mfa`, `user_mfa_recovery_codes`, dan `mfa_challenges` (konfigurasi MFA TOTP & kode pemulihan seluruh user terhapus). |
 | `00013` | Index performa tambahan; reversibel penuh. |
@@ -390,7 +391,7 @@ API JSON read-only `/api/v1` (ADR-011) ikut ter-deploy bersama binary server dan
 - [ ] Timer backup + monitor aktif; upload offsite terverifikasi dari remote; `OFFSITE_TOOL` eksplisit, `BACKUP_REQUIRE_OFFSITE=1`.
 - [ ] `ALERT_WEBHOOK_URL` terisi di `backup.env` (atau keputusan journal-only disadari).
 - [ ] `backup.key` dan `MFA_ENCRYPTION_KEY` (bila diisi) tersimpan di luar VPS.
-- [ ] Migration `00003`–`00015` diterapkan sebelum binary baru melayani traffic; `migrate version` tercatat; script + unit + binary `ops` terbaru terpasang.
+- [ ] Migration `00003`–`00016` diterapkan sebelum binary baru melayani traffic; `migrate version` tercatat; script + unit + binary `ops` terbaru terpasang.
 - [ ] `restore-drill.sh --offsite` lulus di VPS target termasuk boot (dan login bila `DRILL_LOGIN_*` diisi) — gate ADR-002 (stempel otomatis `.last-offsite-drill-success`).
 - [ ] Jalankan verifikasi gerbang Go-Live otomatis di VPS target sebelum mengizinkan trafik penuh:
   `sudo /opt/inpartner-lms/scripts/verify-golive.sh` (atau tambahkan `--run-drill` bila `restore-drill.sh --offsite` belum dijalankan; menguji env/permission, penghapusan `SEED_ADMIN_PASSWORD`, `systemd`, `migrate compat` + `verify-audit`, `/healthz` lewat loopback dan terblokir dari alamat publik, TLS sertifikat live + header keamanan HTTPS, `/api/v1/health` 200, `/api/docs` & file sensitif 404, serta stempel restore-drill offsite). HSTS yang tidak dikirim hanya menjadi peringatan bila `APP_BASE_URL` memakai port sendiri di host bersama.
