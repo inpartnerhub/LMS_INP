@@ -11,6 +11,8 @@ import (
 	"inpartner-lms/internal/storage"
 	"inpartner-lms/internal/validate"
 	"log/slog"
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -96,6 +98,7 @@ func (s *Service) CompletionPolicyWarnings(ctx context.Context, c Course) ([]str
 	var (
 		mandatoryLessons    int
 		requiredAssessments int
+		avgPassingScore     float64
 	)
 	const q = `
 		SELECT
@@ -110,9 +113,14 @@ func (s *Service) CompletionPolicyWarnings(ctx context.Context, c Course) ([]str
 			 FROM assessments a
 			 WHERE a.course_id = $1
 			   AND a.is_published = TRUE
+			   AND a.is_required = TRUE),
+			(SELECT COALESCE(AVG(a.passing_score), 0)::float8
+			 FROM assessments a
+			 WHERE a.course_id = $1
+			   AND a.is_published = TRUE
 			   AND a.is_required = TRUE)
 	`
-	if err := s.pool.QueryRow(ctx, q, c.ID).Scan(&mandatoryLessons, &requiredAssessments); err != nil {
+	if err := s.pool.QueryRow(ctx, q, c.ID).Scan(&mandatoryLessons, &requiredAssessments, &avgPassingScore); err != nil {
 		return nil, fmt.Errorf("check course publish readiness: %w", err)
 	}
 
@@ -123,7 +131,18 @@ func (s *Service) CompletionPolicyWarnings(ctx context.Context, c Course) ([]str
 	if c.RequireAssessments && requiredAssessments == 0 {
 		warnings = append(warnings, "Kebijakan kelulusan mewajibkan asesmen, tetapi kursus ini belum memiliki asesmen wajib yang dipublikasikan. Peserta belum dapat lulus.")
 	}
+	// Completion compares the average best score with the course minimum, so
+	// passing every quiz is only enough when the passing scores average it.
+	if c.RequireAssessments && c.MinAssessmentScore != nil && requiredAssessments > 0 && avgPassingScore+1e-9 < *c.MinAssessmentScore {
+		warnings = append(warnings, fmt.Sprintf("Nilai minimum kursus (%s) lebih tinggi daripada nilai lulus asesmen wajib (rata-rata %s). Peserta bisa lulus semua asesmen tetapi belum lulus kursus. Samakan kedua nilainya.",
+			formatScore(*c.MinAssessmentScore), formatScore(avgPassingScore)))
+	}
 	return warnings, nil
+}
+
+// formatScore writes a score without needless decimals: 75, 72.5, 66.67.
+func formatScore(v float64) string {
+	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
 }
 
 // Create creates a new course with completion policy settings.

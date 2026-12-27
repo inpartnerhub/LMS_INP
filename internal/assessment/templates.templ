@@ -141,6 +141,11 @@ templ AssessmentFormPage(c course.Course, existing *Assessment, in SaveAssessmen
 			if errMsg != "" {
 				<div class="alert alert-error text-sm" role="alert" tabindex="-1" data-focus-after-swap><span>{ errMsg }</span></div>
 			}
+			if belowCourseMinimum(c, in) {
+				<div class="rounded-xl border border-inp-gold-soft bg-inp-gold-bg px-5 py-4 text-sm text-inp-gold-dark" role="note">
+					{ fmt.Sprintf("Nilai lulus asesmen ini (%g) di bawah nilai minimum kursus (%g). Peserta bisa lulus asesmen ini tetapi belum lulus kursus. Naikkan nilai lulusnya, atau minta admin menurunkan nilai minimum kursus.", in.PassingScore, *c.MinAssessmentScore) }
+				</div>
+			}
 
 			<div class="inp-surface p-5 sm:p-6 flex flex-col gap-4">
 				<h2 class="text-base font-bold text-inp-ink">Pengaturan Asesmen</h2>

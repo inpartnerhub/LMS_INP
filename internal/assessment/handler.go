@@ -127,8 +127,24 @@ func (h *Handler) showCreate(w http.ResponseWriter, r *http.Request) {
 		IsRequired:       true,
 		TimeLimitMinutes: 30,
 		MaxAttempts:      3,
-		PassingScore:     70,
+		PassingScore:     defaultPassingScore(c),
 	}, modules, nil, "", ""))
+}
+
+// defaultPassingScore never starts below the course minimum: a learner could
+// pass the quiz and still not complete the course.
+func defaultPassingScore(c course.Course) float64 {
+	const usual = 70.0
+	if c.RequireAssessments && c.MinAssessmentScore != nil {
+		return max(usual, *c.MinAssessmentScore)
+	}
+	return usual
+}
+
+// belowCourseMinimum reports a passing score that may leave a learner with a
+// passed quiz and an unfinished course.
+func belowCourseMinimum(c course.Course, in SaveAssessmentInput) bool {
+	return c.RequireAssessments && in.IsRequired && c.MinAssessmentScore != nil && in.PassingScore < *c.MinAssessmentScore
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
