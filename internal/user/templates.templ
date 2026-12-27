@@ -242,10 +242,10 @@ templ ProfilePage(u UserItem, errMsg, flash string) {
 						</p>
 					</div>
 				</div>
-				<div class="flex flex-wrap items-center gap-2 shrink-0">
+				<div class="flex flex-wrap items-center gap-2 sm:shrink-0">
 					<a
 						href="/profile/mfa"
-						class="min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-sm font-semibold text-inp-ink inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
+						class="min-h-[44px] px-4 py-2 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-sm font-semibold text-inp-ink inline-flex items-center justify-center gap-2 transition-colors"
 					>
 						<span>Autentikasi Dua Faktor (MFA)</span>
 						if u.MFAEnabled {

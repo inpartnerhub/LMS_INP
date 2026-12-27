@@ -363,7 +363,7 @@ function* walk(dir) {
     else if (name.endsWith(".templ")) yield p;
   }
 }
-let thBad = [], imgBad = [], pressedBad = [], langOK = false, skipOK = false;
+let thBad = [], imgBad = [], pressedBad = [], nameBad = [], langOK = false, skipOK = false;
 for (const file of walk("internal")) {
   const src = readFileSync(file, "utf8");
   for (const m of src.matchAll(/<th(?=[\s>])[^>]*>/g)) {
@@ -375,12 +375,20 @@ for (const file of walk("internal")) {
   for (const m of src.matchAll(/<a(?=[\s>])[^>]*aria-pressed[^>]*>/g)) {
     pressedBad.push(file + ": " + m[0].slice(0, 60));
   }
+  // WCAG 2.5.3: a fixed aria-label must contain the button's visible word.
+  for (const m of src.matchAll(/<(button|a)(?=[\s>])((?:"[^"]*"|\{[^}]*\}|[^>"{])*)>\s*([^<>{}@]+?)\s*<\/\1>/g)) {
+    const label = m[2].match(/\baria-label="([^"]*)"/);
+    if (label && !label[1].toLowerCase().includes(m[3].trim().toLowerCase())) {
+      nameBad.push(file + ": " + label[1] + " / " + m[3].trim());
+    }
+  }
   if (/<html[^>]*\blang=/.test(src)) langOK = true;
   if (/href="#main-content"/.test(src)) skipOK = true;
 }
 check("every <th> has scope" + (thBad.length ? " (" + thBad[0] + ")" : ""), thBad.length === 0);
 check("every <img> has alt" + (imgBad.length ? " (" + imgBad[0] + ")" : ""), imgBad.length === 0);
 check("no aria-pressed on links", pressedBad.length === 0);
+check("aria-label contains the visible text" + (nameBad.length ? " (" + nameBad[0] + ")" : ""), nameBad.length === 0);
 check("html lang present", langOK);
 check("skip link present", skipOK);
 
