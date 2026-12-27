@@ -64,6 +64,8 @@ type Config struct {
 	AppVersion                  string
 	TrustedProxies              []netip.Prefix
 	MFAEncryptionKey            []byte
+	GoogleClientID              string
+	GoogleClientSecret          string
 	SeedAdminEmail              string
 	SeedAdminName               string
 	SeedAdminPassword           string
@@ -202,6 +204,12 @@ func LoadFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.MFAEncryptionKey = mfaKey
+
+	cfg.GoogleClientID = strings.TrimSpace(getenv("GOOGLE_CLIENT_ID"))
+	cfg.GoogleClientSecret = strings.TrimSpace(getenv("GOOGLE_CLIENT_SECRET"))
+	if (cfg.GoogleClientID == "") != (cfg.GoogleClientSecret == "") {
+		return Config{}, errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together (leave both empty to turn Google sign-in off)")
+	}
 
 	if cfg.IsProduction() && !strings.HasPrefix(cfg.SessionCookieName, "__Host-") {
 		// __Host- prefix: browser enforces Secure + Path=/ + no Domain.

@@ -15,7 +15,7 @@ import (
 	"inpartner-lms/internal/web"
 )
 
-func LoginPage(email, nextPath, errMsg, notice string) templ.Component {
+func LoginPage(email, nextPath, errMsg, notice string, googleEnabled bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -189,7 +189,21 @@ func LoginPage(email, nextPath, errMsg, notice string) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, " autocomplete=\"current-password\" placeholder=\"Masukkan kata sandi\" class=\"w-full min-h-[48px] pl-3.5 pr-16 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"> <button type=\"button\" data-toggle-password=\"login-password\" aria-pressed=\"false\" aria-label=\"Tampilkan kata sandi\" class=\"absolute right-1 min-w-[44px] min-h-[44px] px-2 rounded-md text-xs font-semibold text-inp-blue hover:text-inp-blue-dark hover:bg-inp-sky-50 transition-colors\">Lihat</button></div></div><button type=\"submit\" data-loading-label=\"Memproses...\" class=\"w-full min-h-[48px] px-5 py-2.5 bg-inp-blue hover:bg-inp-blue-dark disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors mt-1\">Masuk ke Portal</button></form><p class=\"mt-4 text-xs text-center text-inp-muted\">Lupa kata sandi? Hubungi administrator pembelajaran untuk melakukan reset akses.</p><div class=\"mt-6 pt-5 border-t border-inp-border text-sm text-center text-inp-body\">Peserta eksternal belum memiliki akun? <a href=\"/register\" class=\"inline-flex items-center min-h-[44px] font-semibold text-inp-blue hover:text-inp-blue-dark hover:underline underline-offset-4 ml-1\">Daftar di sini</a></div></section></div></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, " autocomplete=\"current-password\" placeholder=\"Masukkan kata sandi\" class=\"w-full min-h-[48px] pl-3.5 pr-16 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"> <button type=\"button\" data-toggle-password=\"login-password\" aria-pressed=\"false\" aria-label=\"Tampilkan kata sandi\" class=\"absolute right-1 min-w-[44px] min-h-[44px] px-2 rounded-md text-xs font-semibold text-inp-blue hover:text-inp-blue-dark hover:bg-inp-sky-50 transition-colors\">Lihat</button></div></div><button type=\"submit\" data-loading-label=\"Memproses...\" class=\"w-full min-h-[48px] px-5 py-2.5 bg-inp-blue hover:bg-inp-blue-dark disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors mt-1\">Masuk ke Portal</button></form><p class=\"mt-4 text-xs text-center text-inp-muted\">Lupa kata sandi? Hubungi administrator pembelajaran untuk melakukan reset akses.</p>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if googleEnabled {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<div class=\"my-4 flex items-center gap-3 text-xs text-inp-muted\"><span class=\"h-px flex-1 bg-inp-border\" aria-hidden=\"true\"></span> <span>atau</span> <span class=\"h-px flex-1 bg-inp-border\" aria-hidden=\"true\"></span></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = googleButton(googleStartURL(nextPath), "Masuk dengan Google").Render(ctx, templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<div class=\"mt-6 pt-5 border-t border-inp-border text-sm text-center text-inp-body\">Peserta eksternal belum memiliki akun? <a href=\"/register\" class=\"inline-flex items-center min-h-[44px] font-semibold text-inp-blue hover:text-inp-blue-dark hover:underline underline-offset-4 ml-1\">Daftar di sini</a></div></section></div></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -232,60 +246,41 @@ func ChangePasswordPage(forced bool, errMsg, successMsg string) templ.Component 
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<div class=\"flex flex-col gap-6\"><section class=\"inp-page-header flex flex-wrap items-center justify-between gap-4\"><div class=\"min-w-0\"><h1 class=\"inp-h1 text-inp-ink\">Ganti <span class=\"text-inp-blue\">Kata Sandi</span></h1><p class=\"mt-1 text-sm text-inp-body\">Perbarui kata sandi akun Anda untuk menjaga keamanan akses di seluruh perangkat.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<div class=\"flex flex-col gap-6\"><section class=\"inp-page-header flex flex-wrap items-center justify-between gap-4\"><div class=\"min-w-0\"><h1 class=\"inp-h1 text-inp-ink\">Ganti <span class=\"text-inp-blue\">Kata Sandi</span></h1><p class=\"mt-1 text-sm text-inp-body\">Perbarui kata sandi akun Anda untuk menjaga keamanan akses di seluruh perangkat.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !forced {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<a href=\"/profile\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors shrink-0\">Kembali ke Profil</a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<a href=\"/profile\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors shrink-0\">Kembali ke Profil</a>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if forced {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<div class=\"rounded-xl border border-inp-gold bg-inp-gold-bg px-5 py-4 text-sm text-inp-gold-dark\" role=\"status\">Anda menggunakan kata sandi sementara. Demi keamanan, Anda wajib mengganti kata sandi sebelum mengakses fitur LMS lainnya.</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<div class=\"rounded-xl border border-inp-gold bg-inp-gold-bg px-5 py-4 text-sm text-inp-gold-dark\" role=\"status\">Anda menggunakan kata sandi sementara. Demi keamanan, Anda wajib mengganti kata sandi sebelum mengakses fitur LMS lainnya.</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<div class=\"grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch\"><section class=\"lg:col-span-7 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Perbarui Kata Sandi</h2></div><div class=\"p-5 sm:p-6 flex-1 flex flex-col gap-4\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<div class=\"grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch\"><section class=\"lg:col-span-7 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Perbarui Kata Sandi</h2></div><div class=\"p-5 sm:p-6 flex-1 flex flex-col gap-4\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if errMsg != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<div class=\"rounded-xl border border-inp-danger-border bg-inp-danger-bg px-4 py-3 text-sm font-medium text-inp-danger\" role=\"alert\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<div class=\"rounded-xl border border-inp-danger-border bg-inp-danger-bg px-4 py-3 text-sm font-medium text-inp-danger\" role=\"alert\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var12 string
 				templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(errMsg)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 129, Col: 16}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 137, Col: 16}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "</div>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			if successMsg != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<div class=\"rounded-xl border border-inp-success-border bg-inp-success-bg px-4 py-3 text-sm font-medium text-inp-success\" role=\"status\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var13 string
-				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(successMsg)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 134, Col: 20}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -294,30 +289,49 @@ func ChangePasswordPage(forced bool, errMsg, successMsg string) templ.Component 
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<form method=\"post\" action=\"/profile/change-password\" class=\"flex-1 flex flex-col gap-4\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+			if successMsg != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"rounded-xl border border-inp-success-border bg-inp-success-bg px-4 py-3 text-sm font-medium text-inp-success\" role=\"status\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var13 string
+				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(successMsg)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 142, Col: 20}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<form method=\"post\" action=\"/profile/change-password\" class=\"flex-1 flex flex-col gap-4\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var14 string
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.CSRFTokenFromContext(ctx)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 138, Col: 83}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 146, Col: 83}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "\"><div><label for=\"cp-current\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kata Sandi Saat Ini</label> <input id=\"cp-current\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" placeholder=\"Masukkan kata sandi saat ini\" class=\"mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div><label for=\"cp-new\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kata Sandi Baru (minimal 8 karakter)</label> <input id=\"cp-new\" type=\"password\" name=\"new_password\" required minlength=\"8\" autocomplete=\"new-password\" placeholder=\"Minimal 8 karakter\" class=\"mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div><label for=\"cp-confirm\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Konfirmasi Kata Sandi Baru</label> <input id=\"cp-confirm\" type=\"password\" name=\"confirm_password\" required minlength=\"8\" autocomplete=\"new-password\" placeholder=\"Ulangi kata sandi baru\" class=\"mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div class=\"mt-auto pt-4 border-t border-inp-border flex items-center justify-end gap-3\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\"><div><label for=\"cp-current\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kata Sandi Saat Ini</label> <input id=\"cp-current\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" placeholder=\"Masukkan kata sandi saat ini\" class=\"mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div><label for=\"cp-new\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kata Sandi Baru (minimal 8 karakter)</label> <input id=\"cp-new\" type=\"password\" name=\"new_password\" required minlength=\"8\" autocomplete=\"new-password\" placeholder=\"Minimal 8 karakter\" class=\"mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div><label for=\"cp-confirm\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Konfirmasi Kata Sandi Baru</label> <input id=\"cp-confirm\" type=\"password\" name=\"confirm_password\" required minlength=\"8\" autocomplete=\"new-password\" placeholder=\"Ulangi kata sandi baru\" class=\"mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div class=\"mt-auto pt-4 border-t border-inp-border flex items-center justify-end gap-3\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !forced {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<a href=\"/profile\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors\">Batal</a> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<a href=\"/profile\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors\">Batal</a> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors\">Simpan Kata Sandi</button></div></form></div></section><section class=\"lg:col-span-5 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Panduan Kata Sandi</h2></div><ol class=\"divide-y divide-inp-border flex-1\"><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">01</span><div><p class=\"text-sm font-semibold text-inp-ink\">Minimal 8 karakter</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Gunakan kombinasi huruf besar, huruf kecil, angka, atau simbol agar lebih kuat.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">02</span><div><p class=\"text-sm font-semibold text-inp-ink\">Berbeda dari kata sandi lama</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Sistem akan menolak kata sandi baru yang sama dengan kata sandi saat ini.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">03</span><div><p class=\"text-sm font-semibold text-inp-ink\">Sesi perangkat lain dicabut</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Setelah disimpan, seluruh sesi login aktif di perangkat lain otomatis berakhir demi keamanan.</p></div></li></ol><div class=\"mt-auto px-5 py-3.5 bg-inp-tint border-t border-inp-border text-xs text-inp-muted\">Jika mengalami kendala akses akun, hubungi administrator pembelajaran.</div></section></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors\">Simpan Kata Sandi</button></div></form></div></section><section class=\"lg:col-span-5 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Panduan Kata Sandi</h2></div><ol class=\"divide-y divide-inp-border flex-1\"><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">01</span><div><p class=\"text-sm font-semibold text-inp-ink\">Minimal 8 karakter</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Gunakan kombinasi huruf besar, huruf kecil, angka, atau simbol agar lebih kuat.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">02</span><div><p class=\"text-sm font-semibold text-inp-ink\">Berbeda dari kata sandi lama</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Sistem akan menolak kata sandi baru yang sama dengan kata sandi saat ini.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">03</span><div><p class=\"text-sm font-semibold text-inp-ink\">Sesi perangkat lain dicabut</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Setelah disimpan, seluruh sesi login aktif di perangkat lain otomatis berakhir demi keamanan.</p></div></li></ol><div class=\"mt-auto px-5 py-3.5 bg-inp-tint border-t border-inp-border text-xs text-inp-muted\">Jika mengalami kendala akses akun, hubungi administrator pembelajaran.</div></section></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -360,33 +374,33 @@ func LoginMFAPage(errMsg string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<section class=\"inp-split\"><div class=\"inp-split-photo is-plain inp-band inp-dark-band\"><img src=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<section class=\"inp-split\"><div class=\"inp-split-photo is-plain inp-band inp-dark-band\"><img src=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var17 string
 			templ_7745c5c3_Var17, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.AssetURL("/static/img/photo/writing-1600.webp")).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 236, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 244, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var17)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "\" srcset=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "\" srcset=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.AssetURL("/static/img/photo/writing-800.webp") + " 800w, " + web.AssetURL("/static/img/photo/writing-1600.webp") + " 1600w").ResolveSrcset(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 236, Col: 205}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 244, Col: 205}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\" sizes=\"(max-width: 1023px) 100vw, 50vw\" alt=\"\" width=\"1600\" height=\"1067\" decoding=\"async\" class=\"inp-band-photo\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "\" sizes=\"(max-width: 1023px) 100vw, 50vw\" alt=\"\" width=\"1600\" height=\"1067\" decoding=\"async\" class=\"inp-band-photo\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -394,43 +408,43 @@ func LoginMFAPage(errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</div><div class=\"inp-split-form\"><section class=\"w-full max-w-md\"><h1 class=\"text-[1.625rem] leading-tight font-bold text-inp-ink\">Verifikasi Dua Faktor</h1><p class=\"mt-0.5 text-sm text-inp-muted\">Masukkan kode 6 digit dari aplikasi autentikator Anda atau salah satu kode pemulihan 8 karakter.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "</div><div class=\"inp-split-form\"><section class=\"w-full max-w-md\"><h1 class=\"text-[1.625rem] leading-tight font-bold text-inp-ink\">Verifikasi Dua Faktor</h1><p class=\"mt-0.5 text-sm text-inp-muted\">Masukkan kode 6 digit dari aplikasi autentikator Anda atau salah satu kode pemulihan 8 karakter.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if errMsg != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<div class=\"mt-5 rounded-xl border border-inp-danger-border bg-inp-danger-bg px-4 py-3 text-sm text-inp-danger\" role=\"alert\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<div class=\"mt-5 rounded-xl border border-inp-danger-border bg-inp-danger-bg px-4 py-3 text-sm text-inp-danger\" role=\"alert\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var19 string
 				templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(errMsg)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 245, Col: 15}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 253, Col: 15}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<form method=\"post\" action=\"/login/mfa\" data-submit-once class=\"mt-6 flex flex-col gap-4\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<form method=\"post\" action=\"/login/mfa\" data-submit-once class=\"mt-6 flex flex-col gap-4\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var20 string
 			templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.CSRFTokenFromContext(ctx)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 249, Col: 82}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 257, Col: 82}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\"><div><label for=\"mfa-code\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kode Autentikator atau Pemulihan</label> <input id=\"mfa-code\" type=\"text\" name=\"code\" required autofocus maxlength=\"32\" autocomplete=\"one-time-code\" inputmode=\"text\" placeholder=\"Contoh: 123456 atau ABCD-EFGH\" class=\"mt-1.5 w-full min-h-[48px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono tracking-wider text-inp-ink placeholder:font-sans placeholder:tracking-normal placeholder:text-inp-muted focus:border-inp-blue\"></div><button type=\"submit\" data-loading-label=\"Memverifikasi...\" class=\"w-full min-h-[48px] px-5 py-2.5 bg-inp-blue hover:bg-inp-blue-dark disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors mt-1\">Verifikasi dan Masuk</button></form><div class=\"mt-6 pt-5 border-t border-inp-border text-sm text-center text-inp-body\"><a href=\"/login\" class=\"inline-flex items-center min-h-[44px] font-semibold text-inp-blue hover:text-inp-blue-dark hover:underline underline-offset-4\">Kembali ke halaman masuk</a></div></section></div></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\"><div><label for=\"mfa-code\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kode Autentikator atau Pemulihan</label> <input id=\"mfa-code\" type=\"text\" name=\"code\" required autofocus maxlength=\"32\" autocomplete=\"one-time-code\" inputmode=\"text\" placeholder=\"Contoh: 123456 atau ABCD-EFGH\" class=\"mt-1.5 w-full min-h-[48px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono tracking-wider text-inp-ink placeholder:font-sans placeholder:tracking-normal placeholder:text-inp-muted focus:border-inp-blue\"></div><button type=\"submit\" data-loading-label=\"Memverifikasi...\" class=\"w-full min-h-[48px] px-5 py-2.5 bg-inp-blue hover:bg-inp-blue-dark disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors mt-1\">Verifikasi dan Masuk</button></form><div class=\"mt-6 pt-5 border-t border-inp-border text-sm text-center text-inp-body\"><a href=\"/login\" class=\"inline-flex items-center min-h-[44px] font-semibold text-inp-blue hover:text-inp-blue-dark hover:underline underline-offset-4\">Kembali ke halaman masuk</a></div></section></div></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -473,46 +487,27 @@ func MFASettingsPage(st MFAStatus, setup *MFASetupData, recoveryCodes []string, 
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<div class=\"flex flex-col gap-6\"><section class=\"inp-page-header flex flex-wrap items-center justify-between gap-4\"><div class=\"min-w-0\"><h1 class=\"inp-h1 text-inp-ink\">Autentikasi <span class=\"text-inp-blue\">Dua Faktor (MFA)</span></h1><p class=\"mt-1 text-sm text-inp-body\">Tambahkan verifikasi kode TOTP 6 digit dari aplikasi autentikator saat masuk ke akun Anda.</p></div><a href=\"/profile\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors shrink-0\">Kembali ke Profil</a></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<div class=\"flex flex-col gap-6\"><section class=\"inp-page-header flex flex-wrap items-center justify-between gap-4\"><div class=\"min-w-0\"><h1 class=\"inp-h1 text-inp-ink\">Autentikasi <span class=\"text-inp-blue\">Dua Faktor (MFA)</span></h1><p class=\"mt-1 text-sm text-inp-body\">Tambahkan verifikasi kode TOTP 6 digit dari aplikasi autentikator saat masuk ke akun Anda.</p></div><a href=\"/profile\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors shrink-0\">Kembali ke Profil</a></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !st.Configured {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<div class=\"rounded-xl border border-inp-gold bg-inp-gold-bg px-5 py-4 text-sm text-inp-gold-dark\" role=\"status\">Autentikasi dua faktor (MFA) belum diaktifkan pada konfigurasi server. Hubungi administrator sistem untuk menyiapkan kunci enkripsi MFA.</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<div class=\"rounded-xl border border-inp-gold bg-inp-gold-bg px-5 py-4 text-sm text-inp-gold-dark\" role=\"status\">Autentikasi dua faktor (MFA) belum diaktifkan pada konfigurasi server. Hubungi administrator sistem untuk menyiapkan kunci enkripsi MFA.</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
 			if errMsg != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<div class=\"rounded-xl border border-inp-danger-border bg-inp-danger-bg px-4 py-3 text-sm font-medium text-inp-danger\" role=\"alert\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"rounded-xl border border-inp-danger-border bg-inp-danger-bg px-4 py-3 text-sm font-medium text-inp-danger\" role=\"alert\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var23 string
 				templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(errMsg)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 308, Col: 13}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 316, Col: 13}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "</div>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			if successMsg != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"rounded-xl border border-inp-success-border bg-inp-success-bg px-4 py-3 text-sm font-medium text-inp-success\" role=\"status\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var24 string
-				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(successMsg)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 313, Col: 17}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -521,232 +516,251 @@ func MFASettingsPage(st MFAStatus, setup *MFASetupData, recoveryCodes []string, 
 					return templ_7745c5c3_Err
 				}
 			}
+			if successMsg != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<div class=\"rounded-xl border border-inp-success-border bg-inp-success-bg px-4 py-3 text-sm font-medium text-inp-success\" role=\"status\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var24 string
+				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(successMsg)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 321, Col: 17}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
 			if len(recoveryCodes) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<section class=\"rounded-xl border border-inp-gold bg-inp-gold-bg p-5 sm:p-6\"><h2 class=\"text-base font-bold text-inp-ink\">Kode Pemulihan Sekali Pakai</h2><p class=\"mt-1 text-sm text-inp-gold-dark\">Simpan 8 kode pemulihan di bawah ini di tempat yang aman sekarang. Setiap kode hanya dapat dipakai satu kali jika perangkat autentikator Anda tidak tersedia, dan daftar ini tidak akan ditampilkan ulang.</p><div class=\"mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<section class=\"rounded-xl border border-inp-gold bg-inp-gold-bg p-5 sm:p-6\"><h2 class=\"text-base font-bold text-inp-ink\">Kode Pemulihan Sekali Pakai</h2><p class=\"mt-1 text-sm text-inp-gold-dark\">Simpan 8 kode pemulihan di bawah ini di tempat yang aman sekarang. Setiap kode hanya dapat dipakai satu kali jika perangkat autentikator Anda tidak tersedia, dan daftar ini tidak akan ditampilkan ulang.</p><div class=\"mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, rc := range recoveryCodes {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div class=\"rounded-lg border border-inp-border bg-white px-3 py-2 text-center inp-mono text-sm font-bold text-inp-ink select-all\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<div class=\"rounded-lg border border-inp-border bg-white px-3 py-2 text-center inp-mono text-sm font-bold text-inp-ink select-all\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var25 string
 					templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(rc)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 325, Col: 12}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 333, Col: 12}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "</div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</div></section>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</div></section>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<div class=\"grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch\"><section class=\"lg:col-span-7 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border flex flex-wrap items-center justify-between gap-2\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Pengaturan TOTP MFA</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<div class=\"grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch\"><section class=\"lg:col-span-7 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border flex flex-wrap items-center justify-between gap-2\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Pengaturan TOTP MFA</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if st.Enabled {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<span class=\"inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-inp-success-bg text-inp-success\">MFA Aktif</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "<span class=\"inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-inp-success-bg text-inp-success\">MFA Aktif</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else if st.PendingSetup {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<span class=\"inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-inp-gold-bg text-inp-gold-dark\">Menunggu Konfirmasi</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "<span class=\"inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-inp-gold-bg text-inp-gold-dark\">Menunggu Konfirmasi</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "<span class=\"inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-inp-tint text-inp-muted\">Belum Aktif</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<span class=\"inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-inp-tint text-inp-muted\">Belum Aktif</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "</div><div class=\"p-5 sm:p-6 flex-1 flex flex-col gap-6\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</div><div class=\"p-5 sm:p-6 flex-1 flex flex-col gap-6\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !st.Enabled {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<div class=\"flex flex-col gap-4\"><p class=\"text-sm text-inp-body leading-6\">Gunakan aplikasi autentikator standar TOTP seperti Google Authenticator, Microsoft Authenticator, 1Password, atau Bitwarden untuk memindai kode QR akun Anda.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<div class=\"flex flex-col gap-4\"><p class=\"text-sm text-inp-body leading-6\">Gunakan aplikasi autentikator standar TOTP seperti Google Authenticator, Microsoft Authenticator, 1Password, atau Bitwarden untuk memindai kode QR akun Anda.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if setup != nil {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<div class=\"rounded-xl border border-inp-border bg-inp-tint p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5\"><img src=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<div class=\"rounded-xl border border-inp-border bg-inp-tint p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5\"><img src=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var26 string
 					templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(safeQRDataURL(setup.QRDataURI)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 358, Col: 47}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 366, Col: 47}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\" alt=\"Kode QR TOTP untuk aplikasi autentikator\" width=\"200\" height=\"200\" class=\"rounded-lg border border-inp-border bg-white p-2 shrink-0\"><div class=\"min-w-0 flex-1\"><p class=\"text-xs font-semibold uppercase tracking-wide text-inp-muted\">Atau masukkan kunci manual</p><p class=\"mt-1.5 rounded-lg border border-inp-border bg-white px-3 py-2 inp-mono text-xs font-bold text-inp-ink break-all select-all\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "\" alt=\"Kode QR TOTP untuk aplikasi autentikator\" width=\"200\" height=\"200\" class=\"rounded-lg border border-inp-border bg-white p-2 shrink-0\"><div class=\"min-w-0 flex-1\"><p class=\"text-xs font-semibold uppercase tracking-wide text-inp-muted\">Atau masukkan kunci manual</p><p class=\"mt-1.5 rounded-lg border border-inp-border bg-white px-3 py-2 inp-mono text-xs font-bold text-inp-ink break-all select-all\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var27 string
 					templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(setup.Secret)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 367, Col: 26}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 375, Col: 26}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "</p><p class=\"mt-2 text-xs text-inp-muted leading-5\">Akun: INPARTNER LMS (TOTP SHA-1, 6 digit, interval 30 detik).</p></div></div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</p><p class=\"mt-2 text-xs text-inp-muted leading-5\">Akun: INPARTNER LMS (TOTP SHA-1, 6 digit, interval 30 detik).</p></div></div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 				if st.Configured {
 					if setup != nil || st.PendingSetup {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<form method=\"post\" action=\"/profile/mfa/confirm\" class=\"flex flex-col gap-4 pt-2 border-t border-inp-border\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<form method=\"post\" action=\"/profile/mfa/confirm\" class=\"flex flex-col gap-4 pt-2 border-t border-inp-border\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var28 string
 						templ_7745c5c3_Var28, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.CSRFTokenFromContext(ctx)).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 378, Col: 87}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 386, Col: 87}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var28)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\"><div><label for=\"mfa-confirm-password\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kata Sandi Saat Ini</label> <input id=\"mfa-confirm-password\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" placeholder=\"Konfirmasi kata sandi Anda\" class=\"mt-1.5 w-full min-h-[48px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div><label for=\"mfa-confirm-code\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kode Verifikasi 6 Digit dari Aplikasi Autentikator</label> <input id=\"mfa-confirm-code\" type=\"text\" name=\"code\" required maxlength=\"12\" inputmode=\"numeric\" autocomplete=\"one-time-code\" placeholder=\"123456\" class=\"mt-1.5 w-full min-h-[48px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono tracking-wider text-inp-ink placeholder:font-sans placeholder:tracking-normal placeholder:text-inp-muted focus:border-inp-blue\"></div><div class=\"flex flex-wrap items-center justify-end gap-3 pt-1\"><button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors\">Aktifkan MFA</button></div></form>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "\"><div><label for=\"mfa-confirm-password\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kata Sandi Saat Ini</label> <input id=\"mfa-confirm-password\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" placeholder=\"Konfirmasi kata sandi Anda\" class=\"mt-1.5 w-full min-h-[48px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue\"></div><div><label for=\"mfa-confirm-code\" class=\"block text-sm font-semibold text-inp-ink leading-5\">Kode Verifikasi 6 Digit dari Aplikasi Autentikator</label> <input id=\"mfa-confirm-code\" type=\"text\" name=\"code\" required maxlength=\"12\" inputmode=\"numeric\" autocomplete=\"one-time-code\" placeholder=\"123456\" class=\"mt-1.5 w-full min-h-[48px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono tracking-wider text-inp-ink placeholder:font-sans placeholder:tracking-normal placeholder:text-inp-muted focus:border-inp-blue\"></div><div class=\"flex flex-wrap items-center justify-end gap-3 pt-1\"><button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors\">Aktifkan MFA</button></div></form>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, " <form method=\"post\" action=\"/profile/mfa/setup\" class=\"pt-1\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, " <form method=\"post\" action=\"/profile/mfa/setup\" class=\"pt-1\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var29 string
 					templ_7745c5c3_Var29, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.CSRFTokenFromContext(ctx)).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 417, Col: 86}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 425, Col: 86}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var29)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "\"> ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\"> ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					if setup != nil || st.PendingSetup {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors\">Buat Kode QR Baru</button>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "<button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors\">Buat Kode QR Baru</button>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 					} else {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors\">Mulai Pengaturan MFA</button>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors\">Mulai Pengaturan MFA</button>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "</form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "</form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<div class=\"flex flex-col gap-6\"><div class=\"rounded-xl border border-inp-border bg-inp-tint px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-sm\"><div><span class=\"font-semibold text-inp-ink\">Sisa kode pemulihan:</span> <span class=\"ml-1.5 inp-mono font-bold text-inp-blue\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<div class=\"flex flex-col gap-6\"><div class=\"rounded-xl border border-inp-border bg-inp-tint px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-sm\"><div><span class=\"font-semibold text-inp-ink\">Sisa kode pemulihan:</span> <span class=\"ml-1.5 inp-mono font-bold text-inp-blue\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var30 string
 				templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(st.RemainingRecoveryCodes))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 435, Col: 105}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 443, Col: 105}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</span> <span class=\"text-inp-muted\">dari 8 kode</span></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</span> <span class=\"text-inp-muted\">dari 8 kode</span></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if st.ConfirmedAt != nil {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<span class=\"text-xs text-inp-muted\">Diaktifkan ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "<span class=\"text-xs text-inp-muted\">Diaktifkan ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var31 string
 					templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(st.ConfirmedAt.Format("02 Jan 2006 15:04"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 439, Col: 102}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 447, Col: 102}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if st.Configured {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "<form method=\"post\" action=\"/profile/mfa/recovery-codes\" class=\"flex flex-col gap-3.5 pt-2 border-t border-inp-border\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<form method=\"post\" action=\"/profile/mfa/recovery-codes\" class=\"flex flex-col gap-3.5 pt-2 border-t border-inp-border\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var32 string
 					templ_7745c5c3_Var32, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.CSRFTokenFromContext(ctx)).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 444, Col: 86}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 452, Col: 86}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var32)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\"><div><h3 class=\"text-sm font-bold text-inp-ink\">Buat Ulang Kode Pemulihan</h3><p class=\"mt-0.5 text-xs text-inp-muted\">Membuat 8 kode pemulihan baru akan membatalkan seluruh kode pemulihan yang belum terpakai sebelumnya.</p></div><div class=\"grid grid-cols-1 sm:grid-cols-2 gap-3\"><div><label for=\"mfa-regen-password\" class=\"block text-xs font-semibold text-inp-ink\">Kata Sandi Saat Ini</label> <input id=\"mfa-regen-password\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink focus:border-inp-blue\"></div><div><label for=\"mfa-regen-code\" class=\"block text-xs font-semibold text-inp-ink\">Kode Autentikator 6 Digit</label> <input id=\"mfa-regen-code\" type=\"text\" name=\"code\" required maxlength=\"12\" inputmode=\"numeric\" autocomplete=\"one-time-code\" placeholder=\"123456\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono text-inp-ink focus:border-inp-blue\"></div></div><div class=\"flex justify-end\"><button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors\">Buat Ulang Kode Pemulihan</button></div></form><form method=\"post\" action=\"/profile/mfa/disable\" class=\"flex flex-col gap-3.5 pt-4 border-t border-inp-border\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "\"><div><h3 class=\"text-sm font-bold text-inp-ink\">Buat Ulang Kode Pemulihan</h3><p class=\"mt-0.5 text-xs text-inp-muted\">Membuat 8 kode pemulihan baru akan membatalkan seluruh kode pemulihan yang belum terpakai sebelumnya.</p></div><div class=\"grid grid-cols-1 sm:grid-cols-2 gap-3\"><div><label for=\"mfa-regen-password\" class=\"block text-xs font-semibold text-inp-ink\">Kata Sandi Saat Ini</label> <input id=\"mfa-regen-password\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink focus:border-inp-blue\"></div><div><label for=\"mfa-regen-code\" class=\"block text-xs font-semibold text-inp-ink\">Kode Autentikator 6 Digit</label> <input id=\"mfa-regen-code\" type=\"text\" name=\"code\" required maxlength=\"12\" inputmode=\"numeric\" autocomplete=\"one-time-code\" placeholder=\"123456\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono text-inp-ink focus:border-inp-blue\"></div></div><div class=\"flex justify-end\"><button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-inp-border-ui bg-white hover:bg-inp-sky-50 text-inp-ink text-sm font-semibold transition-colors\">Buat Ulang Kode Pemulihan</button></div></form><form method=\"post\" action=\"/profile/mfa/disable\" class=\"flex flex-col gap-3.5 pt-4 border-t border-inp-border\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var33 string
 					templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(web.CSRFTokenFromContext(ctx)).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 483, Col: 86}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/auth/templates.templ`, Line: 491, Col: 86}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "\"><div><h3 class=\"text-sm font-bold text-inp-danger\">Nonaktifkan MFA</h3><p class=\"mt-0.5 text-xs text-inp-muted\">Untuk menonaktifkan MFA, verifikasi kata sandi saat ini serta kode TOTP atau kode pemulihan yang masih berlaku.</p></div><div class=\"grid grid-cols-1 sm:grid-cols-2 gap-3\"><div><label for=\"mfa-disable-password\" class=\"block text-xs font-semibold text-inp-ink\">Kata Sandi Saat Ini</label> <input id=\"mfa-disable-password\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink focus:border-inp-blue\"></div><div><label for=\"mfa-disable-code\" class=\"block text-xs font-semibold text-inp-ink\">Kode TOTP atau Pemulihan</label> <input id=\"mfa-disable-code\" type=\"text\" name=\"code\" required maxlength=\"32\" autocomplete=\"one-time-code\" placeholder=\"123456 atau ABCD-EFGH\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono text-inp-ink focus:border-inp-blue\"></div></div><div class=\"flex justify-end\"><button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg bg-inp-danger hover:opacity-90 text-white text-sm font-bold transition-colors\">Nonaktifkan MFA</button></div></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\"><div><h3 class=\"text-sm font-bold text-inp-danger\">Nonaktifkan MFA</h3><p class=\"mt-0.5 text-xs text-inp-muted\">Untuk menonaktifkan MFA, verifikasi kata sandi saat ini serta kode TOTP atau kode pemulihan yang masih berlaku.</p></div><div class=\"grid grid-cols-1 sm:grid-cols-2 gap-3\"><div><label for=\"mfa-disable-password\" class=\"block text-xs font-semibold text-inp-ink\">Kata Sandi Saat Ini</label> <input id=\"mfa-disable-password\" type=\"password\" name=\"current_password\" required autocomplete=\"current-password\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink focus:border-inp-blue\"></div><div><label for=\"mfa-disable-code\" class=\"block text-xs font-semibold text-inp-ink\">Kode TOTP atau Pemulihan</label> <input id=\"mfa-disable-code\" type=\"text\" name=\"code\" required maxlength=\"32\" autocomplete=\"one-time-code\" placeholder=\"123456 atau ABCD-EFGH\" class=\"mt-1 w-full min-h-[44px] px-3 py-2 bg-white border border-inp-border-ui rounded-lg text-sm inp-mono text-inp-ink focus:border-inp-blue\"></div></div><div class=\"flex justify-end\"><button type=\"submit\" class=\"inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg bg-inp-danger hover:opacity-90 text-white text-sm font-bold transition-colors\">Nonaktifkan MFA</button></div></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "</div></section><section class=\"lg:col-span-5 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Panduan Keamanan MFA</h2></div><ol class=\"divide-y divide-inp-border flex-1\"><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">01</span><div><p class=\"text-sm font-semibold text-inp-ink\">TOTP Offline Berbasis Standar</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Kode 6 digit diperbarui setiap 30 detik di aplikasi autentikator tanpa ketergantungan SMS atau layanan pihak ketiga.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">02</span><div><p class=\"text-sm font-semibold text-inp-ink\">Simpan Kode Pemulihan</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">8 kode pemulihan sekali pakai disiapkan saat aktivasi agar Anda tetap dapat masuk bila ponsel berganti.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">03</span><div><p class=\"text-sm font-semibold text-inp-ink\">Sesi Perangkat Lain Dicabut</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Mengaktifkan atau menonaktifkan MFA otomatis mengakhiri sesi di perangkat lain untuk menjaga integritas akses.</p></div></li></ol><div class=\"mt-auto px-5 py-3.5 bg-inp-tint border-t border-inp-border text-xs text-inp-muted\">Jika seluruh kode autentikator dan kode pemulihan hilang, hubungi administrator untuk membantu peninjauan akun.</div></section></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "</div></section><section class=\"lg:col-span-5 min-w-0 h-full bg-white rounded-xl border border-inp-border overflow-hidden flex flex-col\"><div class=\"px-5 py-3.5 border-b border-inp-border\"><h2 class=\"text-[15px] font-bold text-inp-ink\">Panduan Keamanan MFA</h2></div><ol class=\"divide-y divide-inp-border flex-1\"><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">01</span><div><p class=\"text-sm font-semibold text-inp-ink\">TOTP Offline Berbasis Standar</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Kode 6 digit diperbarui setiap 30 detik di aplikasi autentikator tanpa ketergantungan SMS atau layanan pihak ketiga.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">02</span><div><p class=\"text-sm font-semibold text-inp-ink\">Simpan Kode Pemulihan</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">8 kode pemulihan sekali pakai disiapkan saat aktivasi agar Anda tetap dapat masuk bila ponsel berganti.</p></div></li><li class=\"px-5 py-4 flex items-start gap-3.5\"><span class=\"inp-mono text-xs font-bold text-inp-blue pt-0.5 shrink-0\">03</span><div><p class=\"text-sm font-semibold text-inp-ink\">Sesi Perangkat Lain Dicabut</p><p class=\"mt-0.5 text-xs text-inp-muted leading-5\">Mengaktifkan atau menonaktifkan MFA otomatis mengakhiri sesi di perangkat lain untuk menjaga integritas akses.</p></div></li></ol><div class=\"mt-auto px-5 py-3.5 bg-inp-tint border-t border-inp-border text-xs text-inp-muted\">Jika seluruh kode autentikator dan kode pemulihan hilang, hubungi administrator untuk membantu peninjauan akun.</div></section></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

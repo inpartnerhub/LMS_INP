@@ -11,7 +11,7 @@ import (
 // but always a way back to the homepage.
 func TestLoginPageHasNoSiteChrome(t *testing.T) {
 	var buf bytes.Buffer
-	if err := LoginPage("", "", "", "").Render(context.Background(), &buf); err != nil {
+	if err := LoginPage("", "", "", "", false).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
 	html := buf.String()

@@ -271,6 +271,9 @@ func PublicRateLimitMiddleware(limiters ...*RateLimiter) func(http.Handler) http
 	// this is only a flood guard, sized for ~100 people logging in from one IP.
 	postAnon := NewRateLimiter(240, time.Minute)
 	postAuthed := NewRateLimiter(120, time.Minute)
+	// Google sign-in adds up to three page loads per person. They get their own
+	// budget, or a class doing it together would use up the anonymous one.
+	googleAnon := NewRateLimiter(360, time.Minute)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p := PrincipalFromContext(r.Context())
@@ -284,6 +287,9 @@ func PublicRateLimitMiddleware(limiters ...*RateLimiter) func(http.Handler) http
 					// Per user, not per IP: a whole office or training
 					// class commonly shares one public address.
 					key = "web:u:" + strconv.FormatInt(p.UserID, 10) + ":" + ip
+				} else if r.URL.Path == "/login/google" || strings.HasPrefix(r.URL.Path, "/login/google/") {
+					limiter = googleAnon
+					key = "google:" + ip
 				} else {
 					limiter = anon
 					key = "pub:" + ip

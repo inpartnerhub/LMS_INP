@@ -6,7 +6,7 @@ import (
 	"inpartner-lms/internal/web"
 )
 
-templ LoginPage(email, nextPath, errMsg, notice string) {
+templ LoginPage(email, nextPath, errMsg, notice string, googleEnabled bool) {
 	@web.AuthLayout("Masuk") {
 		<section class="inp-split">
 					<div class="inp-split-photo is-plain inp-band inp-dark-band">
@@ -82,6 +82,14 @@ templ LoginPage(email, nextPath, errMsg, notice string) {
 							<p class="mt-4 text-xs text-center text-inp-muted">
 								Lupa kata sandi? Hubungi administrator pembelajaran untuk melakukan reset akses.
 							</p>
+							if googleEnabled {
+								<div class="my-4 flex items-center gap-3 text-xs text-inp-muted">
+									<span class="h-px flex-1 bg-inp-border" aria-hidden="true"></span>
+									<span>atau</span>
+									<span class="h-px flex-1 bg-inp-border" aria-hidden="true"></span>
+								</div>
+								@googleButton(googleStartURL(nextPath), "Masuk dengan Google")
+							}
 							<div class="mt-6 pt-5 border-t border-inp-border text-sm text-center text-inp-body">
 								Peserta eksternal belum memiliki akun?
 								<a href="/register" class="inline-flex items-center min-h-[44px] font-semibold text-inp-blue hover:text-inp-blue-dark hover:underline underline-offset-4 ml-1">Daftar di sini</a>

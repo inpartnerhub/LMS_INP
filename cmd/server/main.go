@@ -87,6 +87,8 @@ func main() {
 	regSvc := registration.NewService(pool)
 	userSvc := user.NewService(pool, roleSvc)
 	userSvc.SetStore(store)
+	googleAuth := auth.NewGoogleAuth(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.BaseURL)
+	userSvc.SetGoogleEnabled(googleAuth != nil)
 	courseSvc := course.NewService(pool, store)
 	moduleSvc := module.NewService(pool, store)
 	lessonSvc := lesson.NewService(pool, store)
@@ -110,6 +112,7 @@ func main() {
 
 	roleHandler := role.NewHandler(roleSvc)
 	authHandler := auth.NewHandler(authSvc, rateLimiter, cfg.SessionCookieName, cfg.SessionTTL, cfg.IsProduction())
+	authHandler.SetGoogleAuth(googleAuth)
 	regHandler := registration.NewHandler(regSvc, registrationLimiter)
 	userHandler := user.NewHandler(userSvc, roleSvc)
 	courseHandler := course.NewHandler(courseSvc, store, enrollmentSvc)
@@ -139,7 +142,7 @@ func main() {
 	}
 	startWorker(func() { runSessionCleanupLoop(workerCtx, authSvc, logger) })
 	startWorker(func() {
-		runRateLimiterCleanupLoop(workerCtx, rateLimiter, authHandler.IPLimiter(), authHandler.ChangeLimiter(), authHandler.MFALimiter(), authHandler.MFAAccountLimiter(), registrationLimiter, publicAnonLimiter, publicAuthedLimiter, apiHandler.Limiter())
+		runRateLimiterCleanupLoop(workerCtx, rateLimiter, authHandler.IPLimiter(), authHandler.ChangeLimiter(), authHandler.MFALimiter(), authHandler.MFAAccountLimiter(), authHandler.GoogleLimiter(), registrationLimiter, publicAnonLimiter, publicAuthedLimiter, apiHandler.Limiter())
 	})
 	startWorker(func() { runCertificatePDFWorker(workerCtx, certSvc, logger) })
 	startWorker(func() { runAssessmentExpiryLoop(workerCtx, assessmentSvc, logger) })

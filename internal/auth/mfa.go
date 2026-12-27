@@ -390,6 +390,12 @@ func (s *Service) DisableMFA(ctx context.Context, userID, currentSessionID int64
 // active challenge cookie, consumes the challenge, creates the DB session, and
 // returns the raw session token, Principal, and post-login nextPath.
 func (s *Service) VerifyMFAChallenge(ctx context.Context, rawChallengeToken, code, ip, userAgent string) (string, *web.Principal, string, error) {
+	return s.verifyMFAChallenge(ctx, rawChallengeToken, code, ip, userAgent, googleStep{})
+}
+
+// verifyMFAChallenge is VerifyMFAChallenge that also stores the Google link of
+// a linking sign-in, in the same transaction as the second factor.
+func (s *Service) verifyMFAChallenge(ctx context.Context, rawChallengeToken, code, ip, userAgent string, g googleStep) (string, *web.Principal, string, error) {
 	if strings.TrimSpace(rawChallengeToken) == "" {
 		return "", nil, "", ErrMFAChallengeFailed
 	}
@@ -488,6 +494,10 @@ func (s *Service) VerifyMFAChallenge(ctx context.Context, rawChallengeToken, cod
 		}
 		if _, err := tx.Exec(ctx, `UPDATE mfa_challenges SET consumed_at = NOW() WHERE id = $1`, challengeID); err != nil {
 			return fmt.Errorf("consume mfa challenge: %w", err)
+		}
+
+		if err := g.apply(ctx, tx, userID, ip); err != nil {
+			return err
 		}
 
 		var roleErr error

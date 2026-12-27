@@ -142,7 +142,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password, ip, userAge
 	if mfaEnabled {
 		return "", nil, ErrMFARequired
 	}
-	return s.createSessionAndPrincipal(ctx, u, ip, userAgent)
+	return s.createSessionAndPrincipal(ctx, u, ip, userAgent, googleStep{})
 }
 
 // AuthenticateStep validates email/password and either completes login (creating
@@ -153,6 +153,12 @@ func (s *Service) AuthenticateStep(ctx context.Context, email, password, ip, use
 	if err != nil {
 		return LoginOutcome{}, err
 	}
+	return s.completeLogin(ctx, u, ip, userAgent, nextPath, googleStep{})
+}
+
+// completeLogin finishes a sign-in whose first factor is already proven: it
+// issues an MFA challenge when MFA is on, or creates the session.
+func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, userAgent, nextPath string, g googleStep) (LoginOutcome, error) {
 	mfaEnabled, err := s.isUserMFAEnabled(ctx, u.userID)
 	if err != nil {
 		return LoginOutcome{}, err
@@ -167,6 +173,12 @@ func (s *Service) AuthenticateStep(ctx context.Context, email, password, ip, use
 		}
 		expiresAt := time.Now().Add(mfaChallengeTTL)
 		err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+			// A new link waits for the second factor, see verifyMFAChallenge.
+			if !g.link {
+				if err := g.apply(ctx, tx, u.userID, ip); err != nil {
+					return err
+				}
+			}
 			const challengeQ = `
 				INSERT INTO mfa_challenges (user_id, token_hash, next_path, ip_address, expires_at)
 				VALUES ($1, $2, $3, $4, $5)
@@ -179,6 +191,7 @@ func (s *Service) AuthenticateStep(ctx context.Context, email, password, ip, use
 				Action:      "auth.mfa_challenge_created",
 				EntityType:  "user",
 				EntityID:    &u.userID,
+				Metadata:    g.auditMetadata(),
 				IPAddress:   ip,
 			})
 		})
@@ -188,7 +201,7 @@ func (s *Service) AuthenticateStep(ctx context.Context, email, password, ip, use
 		return LoginOutcome{MFAChallengeToken: rawChallenge}, nil
 	}
 
-	rawToken, principal, err := s.createSessionAndPrincipal(ctx, u, ip, userAgent)
+	rawToken, principal, err := s.createSessionAndPrincipal(ctx, u, ip, userAgent, g)
 	if err != nil {
 		return LoginOutcome{}, err
 	}
@@ -267,7 +280,25 @@ func (s *Service) verifyLoginCredentials(ctx context.Context, email, password, i
 		return verifiedLoginUser{}, ErrInvalidCredentials
 	}
 
+	if err := s.checkLoginStatus(ctx, userID, status, ip); err != nil {
+		return verifiedLoginUser{}, err
+	}
+
+	return verifiedLoginUser{
+		userID:             userID,
+		email:              normEmail,
+		fullName:           fullName,
+		category:           category,
+		status:             status,
+		mustChangePassword: mustChangePassword,
+	}, nil
+}
+
+// checkLoginStatus refuses (and audits) a sign-in to an account that is not active.
+func (s *Service) checkLoginStatus(ctx context.Context, userID int64, status, ip string) error {
 	switch status {
+	case "active":
+		return nil
 	case "inactive":
 		var regStatus, reviewNotes string
 		regErr := s.pool.QueryRow(ctx, `
@@ -290,9 +321,9 @@ func (s *Service) verifyLoginCredentials(ctx context.Context, email, password, i
 			IPAddress:   ip,
 		})
 		if regErr == nil && regStatus == "rejected" {
-			return verifiedLoginUser{}, &AccountRejectedError{Reason: reviewNotes}
+			return &AccountRejectedError{Reason: reviewNotes}
 		}
-		return verifiedLoginUser{}, ErrAccountInactive
+		return ErrAccountInactive
 	case "suspended":
 		_ = audit.Write(ctx, s.pool, audit.Entry{
 			ActorUserID: &userID,
@@ -301,23 +332,13 @@ func (s *Service) verifyLoginCredentials(ctx context.Context, email, password, i
 			EntityID:    &userID,
 			IPAddress:   ip,
 		})
-		return verifiedLoginUser{}, ErrAccountSuspended
-	case "active":
+		return ErrAccountSuspended
 	default:
-		return verifiedLoginUser{}, ErrAccountInactive
+		return ErrAccountInactive
 	}
-
-	return verifiedLoginUser{
-		userID:             userID,
-		email:              normEmail,
-		fullName:           fullName,
-		category:           category,
-		status:             status,
-		mustChangePassword: mustChangePassword,
-	}, nil
 }
 
-func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLoginUser, ip, userAgent string) (string, *web.Principal, error) {
+func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLoginUser, ip, userAgent string, g googleStep) (string, *web.Principal, error) {
 	roles, err := loadUserRoles(ctx, s.pool, u.userID)
 	if err != nil {
 		return "", nil, err
@@ -333,6 +354,9 @@ func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLogin
 	var sessionID int64
 
 	err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := g.apply(ctx, tx, u.userID, ip); err != nil {
+			return err
+		}
 		const insertSessionQ = `
 			INSERT INTO sessions (user_id, token_hash, ip_address, user_agent, expires_at)
 			VALUES ($1, $2, $3, $4, $5)
@@ -347,6 +371,7 @@ func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLogin
 			Action:      "auth.login",
 			EntityType:  "session",
 			EntityID:    &sessionID,
+			Metadata:    g.auditMetadata(),
 			IPAddress:   ip,
 		})
 	})

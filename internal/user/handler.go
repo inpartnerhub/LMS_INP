@@ -50,6 +50,12 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	})
 }
 
+// isAdminUser reports whether u holds an admin role; admins cannot use Google
+// sign-in, so their profile does not offer it.
+func isAdminUser(u UserItem) bool {
+	return slices.Contains(u.Roles, web.RoleSuperAdmin) || slices.Contains(u.Roles, web.RoleLearningAdmin)
+}
+
 func (h *Handler) showProfile(w http.ResponseWriter, r *http.Request) {
 	p := web.PrincipalFromContext(r.Context())
 	u, err := h.svc.GetByID(r.Context(), p.UserID)

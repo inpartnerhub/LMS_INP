@@ -192,6 +192,33 @@ func (s *Service) AssignRolesTx(
 		return ErrInvalidRole
 	}
 
+	// Admins sign in with a password only. Drop the Google link of a new admin
+	// together with every session, since any of them may have come from Google.
+	if slices.Contains(cleanCodes, web.RoleSuperAdmin) || slices.Contains(cleanCodes, web.RoleLearningAdmin) {
+		unlinked, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, targetUserID)
+		if err != nil {
+			return fmt.Errorf("unlink google of new admin: %w", err)
+		}
+		if unlinked.RowsAffected() > 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM mfa_challenges WHERE user_id = $1`, targetUserID); err != nil {
+				return fmt.Errorf("delete mfa challenges of new admin: %w", err)
+			}
+			if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, targetUserID); err != nil {
+				return fmt.Errorf("revoke sessions of new admin: %w", err)
+			}
+			if err := audit.Write(ctx, tx, audit.Entry{
+				ActorUserID: &actorID,
+				Action:      "auth.google_unlinked",
+				EntityType:  "user",
+				EntityID:    &targetUserID,
+				Metadata:    map[string]any{"cause": "admin_role_granted"},
+				IPAddress:   ip,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
 	// Revoking the instructor role must not leave stale course
 	// assignments behind: an ex-instructor kept internal-only course
 	// access and meeting links through course_instructors /
