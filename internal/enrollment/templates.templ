@@ -312,21 +312,39 @@ templ InstructorCoursesPage(courses []course.Course) {
 	}
 }
 
-templ InstructorParticipantsPage(c course.Course, participants []EnrollmentRow, schedules []schedule.Schedule, progressMap map[int64]CourseProgressSnapshot) {
-	@web.BaseLayout("Peserta: " + c.Title) {
+// ParticipantsVM is one page of a course's participant list.
+type ParticipantsVM struct {
+	Course    course.Course
+	Items     []EnrollmentRow
+	Schedules []schedule.Schedule
+	Progress  map[int64]CourseProgressSnapshot
+	Page      int
+	Total     int
+}
+
+func (vm ParticipantsVM) TotalPages() int {
+	return max(1, (vm.Total+ParticipantsPageSize-1)/ParticipantsPageSize)
+}
+
+func (vm ParticipantsVM) PageURL(page int) string {
+	return web.PageURL(fmt.Sprintf("/instructor/courses/%d/participants", vm.Course.ID), page)
+}
+
+templ InstructorParticipantsPage(vm ParticipantsVM) {
+	@web.BaseLayout("Peserta: " + vm.Course.Title) {
 		<div class="flex flex-col gap-6">
 			<section class="inp-page-header flex flex-wrap items-center justify-between gap-4">
 				<div class="min-w-0">
 					<h1 class="inp-h1 text-inp-ink">Peserta &amp; <span class="text-inp-blue">Jadwal</span></h1>
-					<p class="text-sm text-inp-body mt-1">{ c.Title }<span class="ml-2 font-mono text-xs text-inp-muted">{ c.Code }</span></p>
+					<p class="text-sm text-inp-body mt-1">{ vm.Course.Title }<span class="ml-2 font-mono text-xs text-inp-muted">{ vm.Course.Code }</span></p>
 				</div>
 			</section>
-			@web.CourseTabs(c.ID, "participants")
-			if len(schedules) > 0 {
+			@web.CourseTabs(vm.Course.ID, "participants")
+			if len(vm.Schedules) > 0 {
 				<div class="inp-surface p-5 sm:p-6 flex flex-col gap-3">
 					<h2 class="text-base font-bold text-inp-ink">Jadwal Pelatihan &amp; Absensi</h2>
 					<div class="divide-y divide-inp-border border-t border-inp-border">
-						for _, sc := range schedules {
+						for _, sc := range vm.Schedules {
 							<div class="py-2.5 flex items-center justify-between gap-4">
 								<div>
 									<div class="font-semibold text-sm text-inp-ink">{ sc.Title }</div>
@@ -352,10 +370,10 @@ templ InstructorParticipantsPage(c course.Course, participants []EnrollmentRow, 
 							</tr>
 						</thead>
 						<tbody>
-							if len(participants) == 0 {
+							if len(vm.Items) == 0 {
 								<tr><td colspan="6" class="text-center py-8 text-inp-muted">Belum ada peserta terdaftar.</td></tr>
 							} else {
-								for _, item := range participants {
+								for _, item := range vm.Items {
 									<tr>
 										<td data-label="Peserta">
 											<div class="font-semibold">{ item.UserFullName }</div>
@@ -363,14 +381,14 @@ templ InstructorParticipantsPage(c course.Course, participants []EnrollmentRow, 
 										</td>
 										<td data-label="Kategori"><span class="badge badge-outline">{ web.CategoryLabel(item.UserCategory) }</span></td>
 										<td data-label="Progres Materi" class="text-xs">
-											if snap, ok := progressMap[item.ID]; ok {
+											if snap, ok := vm.Progress[item.ID]; ok {
 												<span>{ fmt.Sprintf("%d/%d (%d%%)", snap.CompletedMandatoryLessons, snap.TotalMandatoryLessons, snap.LessonPercent) }</span>
 											} else {
 												<span class="text-inp-muted">-</span>
 											}
 										</td>
 										<td data-label="Asesmen" class="text-xs">
-											if snap, ok := progressMap[item.ID]; ok {
+											if snap, ok := vm.Progress[item.ID]; ok {
 												<span>{ fmt.Sprintf("%d/%d lulus", snap.PassedRequiredAssessments, snap.TotalRequiredAssessments) }</span>
 												if snap.AvgBestScore != nil {
 													<span class="text-inp-muted"> ({ fmt.Sprintf("%.1f%%", *snap.AvgBestScore) })</span>
@@ -388,6 +406,7 @@ templ InstructorParticipantsPage(c course.Course, participants []EnrollmentRow, 
 					</table>
 				</div>
 			</div>
+			@web.Pager(web.PagerVM{Page: vm.Page, Pages: vm.TotalPages(), Total: vm.Total, Unit: "peserta", URL: vm.PageURL})
 		</div>
 	}
 }
