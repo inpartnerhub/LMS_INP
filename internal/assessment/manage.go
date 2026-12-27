@@ -415,10 +415,24 @@ func (s *Service) ListResultsForManage(ctx context.Context, assessmentID int64, 
 	}
 
 	const q = `
-		SELECT aa.id, u.id, u.full_name, u.email, aa.attempt_number,
+		WITH standing AS (
+			SELECT aa.enrollment_id, MAX(aa.attempt_number) AS last_number,
+			       NOT ` + quizDoneSQL + `
+			       AND NOT BOOL_OR(aa.status = 'in_progress')
+			       AND COUNT(*) >= a.max_attempts + (SELECT COUNT(*) FROM assessment_extra_attempts x
+			                                         WHERE x.assessment_id = a.id AND x.enrollment_id = aa.enrollment_id) AS exhausted
+			FROM assessment_attempts aa
+			JOIN assessments a ON a.id = aa.assessment_id
+			JOIN courses c ON c.id = a.course_id
+			WHERE aa.assessment_id = $1
+			GROUP BY aa.enrollment_id, a.id, c.id
+		)
+		SELECT aa.id, aa.enrollment_id, u.id, u.full_name, u.email, aa.attempt_number,
 		       aa.status, aa.score::float8, aa.max_score::float8, aa.percentage::float8,
-		       aa.passed, aa.started_at, aa.submitted_at
+		       aa.passed, aa.started_at, aa.submitted_at,
+		       (st.exhausted AND aa.attempt_number = st.last_number AND e.status IN ('active', 'completed'))
 		FROM assessment_attempts aa
+		JOIN standing st ON st.enrollment_id = aa.enrollment_id
 		JOIN enrollments e ON e.id = aa.enrollment_id
 		JOIN users u ON u.id = e.user_id
 		WHERE aa.assessment_id = $1
@@ -435,9 +449,9 @@ func (s *Service) ListResultsForManage(ctx context.Context, assessmentID int64, 
 	for rows.Next() {
 		var r ParticipantAttemptRow
 		if err := rows.Scan(
-			&r.AttemptID, &r.UserID, &r.FullName, &r.Email, &r.AttemptNumber,
+			&r.AttemptID, &r.EnrollmentID, &r.UserID, &r.FullName, &r.Email, &r.AttemptNumber,
 			&r.Status, &r.Score, &r.MaxScore, &r.Percentage,
-			&r.Passed, &r.StartedAt, &r.SubmittedAt,
+			&r.Passed, &r.StartedAt, &r.SubmittedAt, &r.CanGrantExtra,
 		); err != nil {
 			return Assessment{}, nil, fmt.Errorf("scan participant attempt: %w", err)
 		}

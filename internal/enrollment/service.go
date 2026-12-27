@@ -113,6 +113,7 @@ type CourseAssessmentItem struct {
 	AttemptsUsed     int
 	BestPercentage   *float64
 	HasPassed        bool
+	Done             bool // passed well enough that no retake is needed
 	HasInProgress    bool
 	InProgressID     int64
 }

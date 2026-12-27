@@ -106,7 +106,7 @@ Dokumen ini mendefinisikan batas transaksi PostgreSQL, urutan penguncian baris (
 
 ## 5. Memulai Percobaan Assessment (*Start Attempt*)
 
-- **Tujuan:** Mencegah attempt melebihi `max_attempts`, mencegah dua attempt aktif sekaligus, dan menjamin peserta memiliki enrollment aktif pada course terkait.
+- **Tujuan:** Mencegah attempt melebihi jatah peserta (`max_attempts` + percobaan tambahan), mencegah dua attempt aktif sekaligus, dan menjamin peserta memiliki enrollment aktif pada course terkait.
 - **Langkah Eksekusi:**
   1. Mulai transaksi (`BEGIN`):
      - Kunci enrollment: `SELECT id, user_id, course_id, status FROM enrollments WHERE id = $enrollment_id FOR UPDATE`
@@ -118,10 +118,13 @@ Dokumen ini mendefinisikan batas transaksi PostgreSQL, urutan penguncian baris (
        `UPDATE assessment_attempts SET status = 'expired' WHERE assessment_id = $assessment_id AND enrollment_id = $enrollment_id AND status = 'in_progress' AND expires_at <= NOW()`
      - Cek apakah masih ada attempt `in_progress` yang belum kadaluarsa → jika ada, kembalikan attempt tersebut (resume) atau tolak pembuatan baru.
      - Hitung total attempt sebelumnya: `SELECT COALESCE(MAX(attempt_number), 0) FROM assessment_attempts WHERE assessment_id = $assessment_id AND enrollment_id = $enrollment_id`.
-     - Jika `attempt_count >= max_attempts` → **Tolak** (`Batas maksimal percobaan assessment telah tercapai`).
+     - Jika asesmen sudah tuntas → **Tolak**. Tuntas berarti sudah lulus dan, bila course memakai `min_assessment_score` untuk asesmen wajib, nilai terbaiknya sudah mencapai angka itu.
+     - Hitung jatah: `max_attempts` + jumlah baris `assessment_extra_attempts` milik enrollment ini. Jika `attempt_count >= jatah` → **Tolak** (`batas maksimal percobaan asesmen telah tercapai`).
      - `INSERT INTO assessment_attempts (assessment_id, enrollment_id, attempt_number, status, started_at, expires_at) VALUES ($assessment_id, $enrollment_id, $next_num, 'in_progress', NOW(), NOW() + ($time_limit * INTERVAL '1 minute'))`
        - Dilindungi oleh `uq_assessment_attempts_one_in_progress`.
   2. `COMMIT`.
+- **Percobaan tambahan:** `POST /manage/assessments/{id}/extra-attempts` (admin atau instruktur course itu) menambah satu baris `assessment_extra_attempts` di bawah kunci enrollment yang sama. Hanya diterima bila semua percobaan terpakai, asesmen belum tuntas, dan tidak ada attempt berjalan, sehingga klik ganda tidak menambah dua kali. Dicatat di `audit_logs` sebagai `assessment.extra_attempt_granted`.
+- **Kunci jawaban** di halaman hasil baru terbuka setelah asesmen tuntas dan tidak ada attempt berjalan. Jatah yang habis saja tidak cukup, karena percobaan tambahan masih bisa diberikan.
 
 ---
 

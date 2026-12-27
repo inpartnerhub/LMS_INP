@@ -134,7 +134,18 @@
   if (form) {
     form.addEventListener("change", scheduleAutosave);
     setInterval(autosave, 15000);
-    form.addEventListener("submit", function () {
+    form.addEventListener("submit", function (ev) {
+      // submitting is already true when the deadline sends the form itself.
+      if (!submitting) {
+        var unanswered = 0;
+        form.querySelectorAll('[role="radiogroup"]').forEach(function (group) {
+          if (!group.querySelector("input:checked")) unanswered += 1;
+        });
+        if (unanswered && !window.confirm(unanswered + " soal belum dijawab dan akan dinilai salah. Kirim sekarang?")) {
+          ev.preventDefault();
+          return;
+        }
+      }
       submitting = true;
       if (saveTimer) clearTimeout(saveTimer);
       if (retryTimer) clearTimeout(retryTimer);

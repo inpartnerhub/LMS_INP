@@ -144,8 +144,9 @@ func TestAutosaveDraftAnswers(t *testing.T) {
 		t.Fatalf("restore audience: %v", err)
 	}
 
-	// Submit grades the posted answers and clears drafts.
-	if _, err := svc.SubmitAttempt(ctx, learnerID, attemptID, map[int64]int64{questionID: correctID}, "127.0.0.1"); err != nil {
+	// Submit grades the posted answers and clears drafts. The answer is wrong
+	// so that a second attempt stays available below.
+	if _, err := svc.SubmitAttempt(ctx, learnerID, attemptID, map[int64]int64{questionID: wrongID}, "127.0.0.1"); err != nil {
 		t.Fatalf("submit attempt: %v", err)
 	}
 	var drafts int

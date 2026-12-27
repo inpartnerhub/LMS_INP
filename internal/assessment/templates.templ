@@ -318,7 +318,7 @@ func resultsPageURL(assessmentID int64, page int) string {
 	return web.PageURL(fmt.Sprintf("/manage/assessments/%d/results", assessmentID), page)
 }
 
-templ AssessmentResultsPage(c course.Course, a Assessment, rows []ParticipantAttemptRow, page int) {
+templ AssessmentResultsPage(c course.Course, a Assessment, rows []ParticipantAttemptRow, page int, granted bool) {
 	@web.BaseLayout("Hasil Asesmen: " + a.Title) {
 		<div class="flex flex-col gap-6">
 			<section class="inp-page-header flex flex-wrap items-center justify-between gap-4">
@@ -328,6 +328,9 @@ templ AssessmentResultsPage(c course.Course, a Assessment, rows []ParticipantAtt
 				</div>
 				<a href={ templ.SafeURL(fmt.Sprintf("/manage/assessments/%d/edit", a.ID)) } class="btn btn-outline">Kembali ke Asesmen</a>
 			</section>
+			if granted {
+				<div class="alert alert-success text-sm" role="status"><span>Satu percobaan tambahan diberikan. Peserta bisa langsung mengerjakan lagi.</span></div>
+			}
 
 			<div class="inp-surface overflow-hidden">
 				<div class="overflow-x-auto" tabindex="0" role="region" aria-label="Hasil percobaan peserta">
@@ -340,11 +343,12 @@ templ AssessmentResultsPage(c course.Course, a Assessment, rows []ParticipantAtt
 								<th scope="col">Skor</th>
 								<th scope="col">Hasil</th>
 								<th scope="col">Waktu Dikumpulkan</th>
+								<th scope="col">Aksi</th>
 							</tr>
 						</thead>
 						<tbody>
 							if len(rows) == 0 {
-								<tr><td colspan="6" class="text-center py-8 text-inp-muted">Belum ada percobaan dari peserta.</td></tr>
+								<tr><td colspan="7" class="text-center py-8 text-inp-muted">Belum ada percobaan dari peserta.</td></tr>
 							} else {
 								for _, r := range rows {
 									<tr>
@@ -378,6 +382,16 @@ templ AssessmentResultsPage(c course.Course, a Assessment, rows []ParticipantAtt
 												{ web.DateTimeID(*r.SubmittedAt) }
 											} else {
 												<span class="text-inp-muted">-</span>
+											}
+										</td>
+										<td data-label="Aksi">
+											if r.CanGrantExtra {
+												<form method="post" action={ templ.SafeURL(fmt.Sprintf("/manage/assessments/%d/extra-attempts", a.ID)) } data-submit-once>
+													<input type="hidden" name="csrf_token" value={ web.CSRFTokenFromContext(ctx) }/>
+													<input type="hidden" name="enrollment_id" value={ fmt.Sprintf("%d", r.EnrollmentID) }/>
+													<input type="hidden" name="page" value={ fmt.Sprintf("%d", page) }/>
+													<button type="submit" class="btn btn-outline btn-sm" aria-label={ "Beri 1 percobaan lagi untuk " + r.FullName }>Beri 1 percobaan lagi</button>
+												</form>
 											}
 										</td>
 									</tr>
@@ -427,11 +441,13 @@ templ LearnerOverviewPage(ov LearnerAssessmentOverview, errMsg string) {
 					</div>
 					<div>
 						<div class="text-inp-muted">Sisa Percobaan</div>
-						<div class="font-semibold text-sm text-inp-ink">{ fmt.Sprintf("%d / %d", ov.RemainingTries, ov.Assessment.MaxAttempts) }</div>
+						<div class="font-semibold text-sm text-inp-ink">{ fmt.Sprintf("%d / %d", ov.RemainingTries, ov.AttemptsAllowed) }</div>
 					</div>
 				</div>
 
-				if !ov.PrerequisitesMet && ov.InProgressID == 0 {
+				if ov.Exhausted {
+					@exhaustedNote()
+				} else if !ov.PrerequisitesMet && !ov.Done && ov.InProgressID == 0 {
 					<div class="rounded-lg border border-inp-gold-soft bg-inp-gold-bg px-4 py-3 text-sm text-inp-gold-dark flex flex-wrap items-center justify-between gap-3" role="note">
 						<span>
 							if ov.Assessment.ModuleID != nil {
@@ -449,6 +465,11 @@ templ LearnerOverviewPage(ov LearnerAssessmentOverview, errMsg string) {
 				<div class="flex flex-wrap gap-3 justify-end">
 					if ov.InProgressID > 0 {
 						<a href={ templ.SafeURL(fmt.Sprintf("/learn/attempts/%d", ov.InProgressID)) } class="btn btn-warning min-h-[44px]">Lanjutkan Percobaan Aktif</a>
+					} else if ov.Done {
+						<span class="badge badge-success">Anda sudah lulus asesmen ini</span>
+						<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d", ov.CourseID)) } class="btn btn-primary">Lanjut belajar</a>
+					} else if ov.Exhausted {
+						<span class="badge badge-ghost">Batas percobaan telah tercapai</span>
 					} else if !ov.PrerequisitesMet {
 						<span class="badge badge-ghost">Terkunci: materi wajib belum selesai</span>
 					} else if ov.CanStartNew {
@@ -457,7 +478,7 @@ templ LearnerOverviewPage(ov LearnerAssessmentOverview, errMsg string) {
 							<button type="submit" class="btn btn-primary">Mulai Kerjakan Asesmen</button>
 						</form>
 					} else {
-						<span class="badge badge-ghost">Batas percobaan telah tercapai</span>
+						<span class="badge badge-ghost">Belum ada soal</span>
 					}
 				</div>
 			</div>
@@ -521,6 +542,46 @@ templ LearnerOverviewPage(ov LearnerAssessmentOverview, errMsg string) {
 	}
 }
 
+templ exhaustedNote() {
+	<div class="rounded-lg border border-inp-gold-soft bg-inp-gold-bg px-4 py-3 text-sm text-inp-gold-dark" role="note">
+		Semua percobaan sudah terpakai dan nilainya belum mencukupi. Hubungi instruktur atau administrator pembelajaran untuk meminta satu percobaan lagi.
+	</div>
+}
+
+// attemptNextStep tells the learner what to do with this result.
+templ attemptNextStep(r AttemptResultView) {
+	if r.InProgress {
+		<div class="flex flex-wrap items-center justify-end gap-3">
+			<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/assessments/%d", r.CourseID, r.AssessmentID)) } class="btn btn-warning min-h-[44px]">Lanjutkan percobaan aktif</a>
+		</div>
+	} else if r.CourseCompleted {
+		<div class="alert alert-success text-sm flex flex-wrap items-center justify-between gap-3" role="status">
+			<span>Selamat, Anda lulus kursus { r.CourseTitle }. Sertifikat Anda tersedia di halaman Sertifikat Saya.</span>
+			<a href="/my-certificates" class="btn btn-sm min-h-[44px]">Lihat sertifikat</a>
+		</div>
+	} else if r.Exhausted {
+		@exhaustedNote()
+	} else if r.CanRetry {
+		<div class="inp-surface p-5 flex flex-wrap items-center justify-between gap-3">
+			<p class="text-sm text-inp-body">
+				if r.Passed {
+					Nilai ini lulus, tetapi masih di bawah rata-rata yang diminta kursus. Anda bisa mencoba lagi untuk menaikkannya.
+				} else {
+					Pelajari lagi materinya, lalu coba lagi saat siap.
+				}
+			</p>
+			<div class="flex flex-wrap items-center gap-3">
+				<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d", r.CourseID)) } class="btn btn-ghost min-h-[44px]">Buka materi</a>
+				<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/assessments/%d", r.CourseID, r.AssessmentID)) } class="btn btn-primary">Coba lagi</a>
+			</div>
+		</div>
+	} else {
+		<div class="flex flex-wrap items-center justify-end gap-3">
+			<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d", r.CourseID)) } class="btn btn-primary">Lanjut belajar</a>
+		</div>
+	}
+}
+
 templ TakeAttemptPage(v LearnerAttemptView, errMsg string) {
 	@web.BaseLayout("Mengerjakan: " + v.Title) {
 		<script src={ web.AssetURL("/static/js/timer.js") } defer></script>
@@ -546,10 +607,10 @@ templ TakeAttemptPage(v LearnerAttemptView, errMsg string) {
 
 			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/learn/attempts/%d/submit", v.AttemptID)) } class="flex flex-col gap-4" data-attempt-form data-autosave-url={ fmt.Sprintf("/learn/attempts/%d/autosave", v.AttemptID) }>
 				<input type="hidden" name="csrf_token" value={ web.CSRFTokenFromContext(ctx) }/>
-				for _, q := range v.Questions {
+				for i, q := range v.Questions {
 					<div data-reveal role="radiogroup" aria-labelledby={ fmt.Sprintf("q-%d", q.ID) } class="inp-surface p-5 sm:p-6 flex flex-col gap-3">
 						<div class="flex items-start justify-between gap-2">
-							<h2 id={ fmt.Sprintf("q-%d", q.ID) } class="inp-question font-semibold text-inp-ink">{ fmt.Sprintf("%d. %s", q.SortOrder, q.Prompt) }</h2>
+							<h2 id={ fmt.Sprintf("q-%d", q.ID) } class="inp-question font-semibold text-inp-ink">{ fmt.Sprintf("%d. %s", i+1, q.Prompt) }</h2>
 							<span class="badge shrink-0 inp-tabular">{ fmt.Sprintf("%g poin", q.Points) }</span>
 						</div>
 						<div class="flex flex-col gap-2">
@@ -580,7 +641,7 @@ templ AttemptResultPage(r AttemptResultView) {
 					<p class="text-xs font-semibold text-inp-muted inp-tabular">{ r.CourseTitle } &bull; Percobaan #{ fmt.Sprintf("%d", r.AttemptNumber) }</p>
 					<h1 class="inp-h1 text-inp-ink mt-1">Hasil: { r.Title }</h1>
 				</div>
-				<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d", r.CourseID)) } class="btn btn-primary">Kembali ke Kursus</a>
+				<a href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d", r.CourseID)) } class="btn btn-outline">Kembali ke Kursus</a>
 			</section>
 
 			<section class={ "inp-surface p-6 flex flex-wrap items-center justify-between gap-4", templ.KV("border-t-2 border-t-inp-success", r.Passed), templ.KV("border-t-2 border-t-inp-danger", !r.Passed) }>
@@ -596,6 +657,8 @@ templ AttemptResultPage(r AttemptResultView) {
 				}
 			</section>
 
+			@attemptNextStep(r)
+
 			<div class="flex flex-col gap-3">
 				<h2 class="text-base font-bold text-inp-ink">Pembahasan Jawaban</h2>
 				for i, rev := range r.Reviews {
@@ -603,7 +666,7 @@ templ AttemptResultPage(r AttemptResultView) {
 						<div class="flex items-start justify-between gap-2">
 							<div class="font-semibold text-inp-ink">{ fmt.Sprintf("%d. %s", i+1, rev.Prompt) }</div>
 							if r.AnswerKeyHidden {
-								// No verdict while a retake remains: IsCorrect/
+								// No verdict while a retake may follow: IsCorrect/
 								// PointsAwarded are zeroed server-side, so a
 								// Benar/Salah badge here would lie ("Salah (0)"
 								// on every question).
@@ -625,7 +688,7 @@ templ AttemptResultPage(r AttemptResultView) {
 							}
 						</div>
 						if r.AnswerKeyHidden {
-							<div class="text-xs italic text-inp-muted">Kunci jawaban ditampilkan setelah kesempatan percobaan Anda habis.</div>
+							<div class="text-xs italic text-inp-muted">Kunci jawaban terbuka setelah nilai Anda mencukupi.</div>
 						} else {
 							<div class="text-xs text-inp-success">
 								Kunci Jawaban: <span class="font-semibold">{ rev.CorrectOptionText }</span>
