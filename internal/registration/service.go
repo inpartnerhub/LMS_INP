@@ -107,6 +107,9 @@ func (s *Service) RegisterExternal(ctx context.Context, in RegisterInput, ip str
 	if in.Password != in.PasswordConfirm {
 		return 0, fmt.Errorf("%w: konfirmasi kata sandi tidak cocok", ErrValidation)
 	}
+	if err := auth.CheckPasswordGuessable(in.Password, email, fullName); err != nil {
+		return 0, fmt.Errorf("%w: %s", ErrValidation, err.Error())
+	}
 
 	// Compute Argon2id hash before opening the DB transaction.
 	passwordHash, err := auth.HashPassword(ctx, in.Password)

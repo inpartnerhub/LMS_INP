@@ -316,7 +316,7 @@ func TestPhase3_MustChangePasswordAndInstantSuspension(t *testing.T) {
 		"full_name":         {"Karyawan Baru"},
 		"email":             {internalEmail},
 		"organization_name": {"PT Inpartner Optima Integra"},
-		"temp_password":     {"TempPass123!"},
+		"temp_password":     {"SandiSementara-4821"},
 		"roles":             {web.RoleLearner},
 	})
 	if createCode != http.StatusSeeOther || !strings.Contains(loc, "/admin/users") {
@@ -324,7 +324,7 @@ func TestPhase3_MustChangePasswordAndInstantSuspension(t *testing.T) {
 	}
 
 	// Internal user logs in -> redirected to /profile/change-password and blocked from /dashboard
-	userClient, loginCode, loginMeta := loginClient(t, env, internalEmail, "TempPass123!")
+	userClient, loginCode, loginMeta := loginClient(t, env, internalEmail, "SandiSementara-4821")
 	if loginCode != http.StatusSeeOther || !strings.HasPrefix(loginMeta, "/profile/change-password|") {
 		t.Fatalf("expected redirect to /profile/change-password, got %d (%s)", loginCode, loginMeta)
 	}
@@ -342,7 +342,7 @@ func TestPhase3_MustChangePasswordAndInstantSuspension(t *testing.T) {
 	userCSRF, _, _ := fetchCSRFToken(t, userClient, env.server.URL+"/profile/change-password")
 	cpCode, cpLoc, _ := postForm(t, userClient, env.server.URL+"/profile/change-password", url.Values{
 		"csrf_token":       {userCSRF},
-		"current_password": {"TempPass123!"},
+		"current_password": {"SandiSementara-4821"},
 		"new_password":     {"NewStrongPass123!"},
 		"confirm_password": {"NewStrongPass123!"},
 	})
@@ -544,7 +544,7 @@ func TestPhase3_RBACAuthorizationBoundaries(t *testing.T) {
 		"csrf_token":    {lAdminCSRF},
 		"full_name":     {"Escalation Attempt"},
 		"email":         {env.prefix + "esc@test.inpartner.local"},
-		"temp_password": {"TempPass123!"},
+		"temp_password": {"SandiSementara-4821"},
 		"roles":         {web.RoleSuperAdmin},
 	})
 	if escCode != http.StatusForbidden {

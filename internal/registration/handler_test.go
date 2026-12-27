@@ -24,8 +24,8 @@ func TestSubmitRegister_RateLimitedBeforeService(t *testing.T) {
 	form := url.Values{
 		"full_name":         {"Penyerang"},
 		"email":             {"spam@example.test"},
-		"password":          {"Password123!"},
-		"password_confirm":  {"Password123!"},
+		"password":          {"SandiUji-4821"},
+		"password_confirm":  {"SandiUji-4821"},
 		"organization_name": {"PT Spam"},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/register", strings.NewReader(form.Encode()))
@@ -52,8 +52,8 @@ func TestSubmitRegister_RateLimitedByIPEmail(t *testing.T) {
 	form := url.Values{
 		"full_name":        {"Penyerang"},
 		"email":            {"Target@Example.Test"},
-		"password":         {"Password123!"},
-		"password_confirm": {"Password123!"},
+		"password":         {"SandiUji-4821"},
+		"password_confirm": {"SandiUji-4821"},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/register", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

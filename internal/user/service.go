@@ -238,6 +238,9 @@ func (s *Service) CreateInternal(ctx context.Context, actorID int64, actorIsSupe
 	if len(in.TempPassword) < 8 {
 		return 0, fmt.Errorf("%w: kata sandi sementara minimal 8 karakter", ErrValidation)
 	}
+	if err := auth.CheckPasswordGuessable(in.TempPassword, email, fullName); err != nil {
+		return 0, fmt.Errorf("%w: %s", ErrValidation, err.Error())
+	}
 	if len(in.Roles) == 0 {
 		return 0, fmt.Errorf("%w: minimal satu role wajib dipilih", ErrValidation)
 	}
@@ -473,6 +476,9 @@ func (s *Service) ResetPasswordByAdmin(ctx context.Context, actorID int64, actor
 	}
 	if slices.Contains(target.Roles, web.RoleSuperAdmin) && !actorIsSuperAdmin {
 		return ErrForbiddenEscalation
+	}
+	if err := auth.CheckPasswordGuessable(tempPassword, target.Email, target.FullName); err != nil {
+		return fmt.Errorf("%w: %s", ErrValidation, err.Error())
 	}
 
 	passwordHash, err := auth.HashPassword(ctx, tempPassword)

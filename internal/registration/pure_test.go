@@ -15,7 +15,7 @@ func TestRegisterExternalValidationBeforeDB(t *testing.T) {
 	valid := RegisterInput{
 		FullName: "Budi Santoso", Email: "budi@example.com",
 		Phone: "0811000000", OrganizationName: "PT Contoh",
-		Password: "Password123!", PasswordConfirm: "Password123!",
+		Password: "SandiUji-4821", PasswordConfirm: "SandiUji-4821", // gitleaks:allow
 	}
 
 	invalid := map[string]func(*RegisterInput){
@@ -26,10 +26,12 @@ func TestRegisterExternalValidationBeforeDB(t *testing.T) {
 		"overlong phone":     func(in *RegisterInput) { in.Phone = strings.Repeat("0", 33) },
 		"overlong org":       func(in *RegisterInput) { in.OrganizationName = strings.Repeat("o", 201) },
 		"overlong notes":     func(in *RegisterInput) { in.ApplicantNotes = strings.Repeat("n", 2001) },
-		"short password":     func(in *RegisterInput) { in.Password, in.PasswordConfirm = "pendek", "pendek" },
-		"long password":      func(in *RegisterInput) { in.Password = strings.Repeat("p", 129); in.PasswordConfirm = in.Password },
-		"password mismatch":  func(in *RegisterInput) { in.PasswordConfirm = "PasswordLain123!" },
-		"empty confirmation": func(in *RegisterInput) { in.PasswordConfirm = "" },
+		"short password":     func(in *RegisterInput) { in.Password, in.PasswordConfirm = "pendek", "pendek" },                     // gitleaks:allow
+		"long password":      func(in *RegisterInput) { in.Password = strings.Repeat("p", 129); in.PasswordConfirm = in.Password }, // gitleaks:allow
+		"common password":    func(in *RegisterInput) { in.Password, in.PasswordConfirm = "12345678", "12345678" },                 // gitleaks:allow
+		"own name":           func(in *RegisterInput) { in.Password, in.PasswordConfirm = "santoso123", "santoso123" },             // gitleaks:allow
+		"password mismatch":  func(in *RegisterInput) { in.PasswordConfirm = "PasswordLain123!" },                                  // gitleaks:allow
+		"empty confirmation": func(in *RegisterInput) { in.PasswordConfirm = "" },                                                  // gitleaks:allow
 	}
 	for name, mutate := range invalid {
 		in := valid

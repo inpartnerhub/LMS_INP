@@ -33,17 +33,19 @@ func TestCreateInternalValidationAndEscalationBeforeDB(t *testing.T) {
 	ctx := context.Background()
 	valid := CreateInternalInput{
 		Email: "baru@example.com", FullName: "Pengguna Baru",
-		TempPassword: "password123", Roles: []string{web.RoleLearner},
+		TempPassword: "sandi-uji-4821", Roles: []string{web.RoleLearner}, // gitleaks:allow
 	}
 
 	invalid := map[string]func(*CreateInternalInput){
-		"empty name":     func(in *CreateInternalInput) { in.FullName = " " },
-		"bad email":      func(in *CreateInternalInput) { in.Email = "bukan-email" },
-		"overlong phone": func(in *CreateInternalInput) { in.Phone = strings.Repeat("0", 33) },
-		"short password": func(in *CreateInternalInput) { in.TempPassword = "pendek" },
-		"long password":  func(in *CreateInternalInput) { in.TempPassword = strings.Repeat("p", 129) },
-		"no roles":       func(in *CreateInternalInput) { in.Roles = nil },
-		"overlong org":   func(in *CreateInternalInput) { in.OrganizationName = strings.Repeat("o", 201) },
+		"empty name":      func(in *CreateInternalInput) { in.FullName = " " },
+		"bad email":       func(in *CreateInternalInput) { in.Email = "bukan-email" },
+		"overlong phone":  func(in *CreateInternalInput) { in.Phone = strings.Repeat("0", 33) },
+		"short password":  func(in *CreateInternalInput) { in.TempPassword = "pendek" },                 // gitleaks:allow
+		"long password":   func(in *CreateInternalInput) { in.TempPassword = strings.Repeat("p", 129) }, // gitleaks:allow
+		"common password": func(in *CreateInternalInput) { in.TempPassword = "12345678" },               // gitleaks:allow
+		"own name":        func(in *CreateInternalInput) { in.TempPassword = "Pengguna123" },            // gitleaks:allow
+		"no roles":        func(in *CreateInternalInput) { in.Roles = nil },
+		"overlong org":    func(in *CreateInternalInput) { in.OrganizationName = strings.Repeat("o", 201) },
 	}
 	for name, mutate := range invalid {
 		in := valid
