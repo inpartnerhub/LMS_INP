@@ -167,6 +167,9 @@ func TestCSVReportWriterHeaderOnceAcrossChunks(t *testing.T) {
 		t.Fatalf("flush: %v", err)
 	}
 	out := buf.String()
+	if !strings.HasPrefix(out, "\xEF\xBB\xBFID Enrollment") || strings.Count(out, utf8BOM) != 1 {
+		t.Fatalf("CSV must start with exactly one UTF-8 mark, got %q", out[:20])
+	}
 	if n := strings.Count(out, "ID Enrollment"); n != 1 {
 		t.Fatalf("header appears %d times, want 1:\n%s", n, out)
 	}

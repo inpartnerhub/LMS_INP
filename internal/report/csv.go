@@ -41,10 +41,13 @@ func SanitizeCSVCell(s string) string {
 	return s
 }
 
+const utf8BOM = "\ufeff"
+
 // csvReportWriter streams enrollment report rows as CSV, writing the header
 // exactly once so callers can feed it chunk by chunk (see ExportEnrollmentsCSV)
 // without duplicating the header or holding every row in memory.
 type csvReportWriter struct {
+	w   io.Writer
 	cw  *csv.Writer
 	loc *time.Location
 }
@@ -53,10 +56,15 @@ func newCSVReportWriter(w io.Writer, loc *time.Location) *csvReportWriter {
 	if loc == nil {
 		loc = config.DefaultLocation()
 	}
-	return &csvReportWriter{cw: csv.NewWriter(w), loc: loc}
+	return &csvReportWriter{w: w, cw: csv.NewWriter(w), loc: loc}
 }
 
 func (c *csvReportWriter) writeHeader() error {
+	// Without this mark some Excel versions read the file as a local code
+	// page and garble accented names.
+	if _, err := io.WriteString(c.w, utf8BOM); err != nil {
+		return err
+	}
 	header := []string{
 		"ID Enrollment",
 		"Nama Peserta",
