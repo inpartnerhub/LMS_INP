@@ -501,7 +501,7 @@ func (h *Handler) submitChangePassword(w http.ResponseWriter, r *http.Request) {
 		msg := err.Error()
 		if errors.Is(err, ErrInvalidCredentials) {
 			msg = "Kata sandi saat ini tidak sesuai."
-		} else if !errors.Is(err, ErrWeakPassword) && !errors.Is(err, ErrSamePassword) {
+		} else if !errors.Is(err, ErrWeakPassword) && !errors.Is(err, ErrCommonPassword) && !errors.Is(err, ErrSamePassword) {
 			slog.Error("change password error", "user_id", p.UserID, "error", err)
 			status = http.StatusInternalServerError
 			msg = "Gagal memperbarui kata sandi."

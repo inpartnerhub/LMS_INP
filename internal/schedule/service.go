@@ -19,10 +19,12 @@ import (
 )
 
 var (
-	ErrNotFound        = errors.New("jadwal pelatihan tidak ditemukan")
-	ErrValidation      = errors.New("data jadwal pelatihan tidak valid")
-	ErrForbiddenManage = errors.New("Anda tidak ditugaskan pada kursus ini")
-	ErrCancelled       = errors.New("absensi tidak dapat dicatat pada jadwal yang sudah dibatalkan")
+	ErrNotFound   = errors.New("jadwal pelatihan tidak ditemukan")
+	ErrValidation = errors.New("data jadwal pelatihan tidak valid")
+	// ErrInstructorOverlap is a question, not a refusal: AllowOverlap answers it.
+	ErrInstructorOverlap = errors.New("jadwal instruktur bentrok")
+	ErrForbiddenManage   = errors.New("Anda tidak ditugaskan pada kursus ini")
+	ErrCancelled         = errors.New("absensi tidak dapat dicatat pada jadwal yang sudah dibatalkan")
 )
 
 // Schedule represents a training_schedules row joined with course & instructor display info.
@@ -57,6 +59,9 @@ type SaveInput struct {
 	EndsAtStr      string
 	CapacityStr    string
 	Status         string
+	// AllowOverlap saves the schedule although its instructor already teaches
+	// another session at the same time.
+	AllowOverlap bool
 }
 
 // AttendanceRow shows an eligible enrollment alongside its attendance status for a schedule.
@@ -461,6 +466,9 @@ func (s *Service) Create(ctx context.Context, actorID int64, in SaveInput, ip st
 		if err := validateInstructorEligibleTx(ctx, tx, in.InstructorID); err != nil {
 			return err
 		}
+		if err := checkInstructorOverlapTx(ctx, tx, in, 0, startsAt, endsAt); err != nil {
+			return err
+		}
 
 		const q = `
 			INSERT INTO training_schedules (course_id, instructor_id, title, delivery_mode, location_or_link, starts_at, ends_at, capacity, status, created_by)
@@ -487,6 +495,36 @@ func (s *Service) Create(ctx context.Context, actorID int64, in SaveInput, ip st
 	return id, err
 }
 
+// checkInstructorOverlapTx returns ErrInstructorOverlap, naming the other
+// session, when the instructor already teaches at that time. Sessions that end
+// exactly when this one starts do not overlap; finished and cancelled ones do
+// not count.
+func checkInstructorOverlapTx(ctx context.Context, tx pgx.Tx, in SaveInput, scheduleID int64, startsAt, endsAt time.Time) error {
+	if in.InstructorID == nil || in.AllowOverlap || (in.Status != "scheduled" && in.Status != "ongoing") {
+		return nil
+	}
+	var title, courseCode string
+	var otherStart, otherEnd time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT ts.title, c.code, ts.starts_at, ts.ends_at
+		FROM training_schedules ts
+		JOIN courses c ON c.id = ts.course_id
+		WHERE ts.instructor_id = $1 AND ts.id <> $2
+		  AND ts.status IN ('scheduled', 'ongoing')
+		  AND ts.starts_at < $4 AND ts.ends_at > $3
+		ORDER BY ts.starts_at, ts.id
+		LIMIT 1
+	`, *in.InstructorID, scheduleID, startsAt, endsAt).Scan(&title, &courseCode, &otherStart, &otherEnd)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("check instructor overlap: %w", err)
+	}
+	return fmt.Errorf("%w: instruktur ini sudah mengajar \"%s\" (%s) pada %s sampai %s", ErrInstructorOverlap,
+		title, courseCode, web.DateTimeID(otherStart), web.DateTimeID(otherEnd))
+}
+
 // Update modifies an existing training schedule.
 func (s *Service) Update(ctx context.Context, actorID, scheduleID int64, in SaveInput, ip string) error {
 	title, loc, startsAt, endsAt, capacity, err := s.parseAndValidate(in)
@@ -499,7 +537,8 @@ func (s *Service) Update(ctx context.Context, actorID, scheduleID int64, in Save
 		var curCourseID int64
 		var curStatus string
 		var curStartsAt, curEndsAt time.Time
-		if err := tx.QueryRow(ctx, `SELECT course_id, status, starts_at, ends_at FROM training_schedules WHERE id = $1 FOR UPDATE`, scheduleID).Scan(&curCourseID, &curStatus, &curStartsAt, &curEndsAt); err != nil {
+		var curInstructorID *int64
+		if err := tx.QueryRow(ctx, `SELECT course_id, status, starts_at, ends_at, instructor_id FROM training_schedules WHERE id = $1 FOR UPDATE`, scheduleID).Scan(&curCourseID, &curStatus, &curStartsAt, &curEndsAt, &curInstructorID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -527,6 +566,14 @@ func (s *Service) Update(ctx context.Context, actorID, scheduleID int64, in Save
 		}
 		if err := validateInstructorEligibleTx(ctx, tx, in.InstructorID); err != nil {
 			return err
+		}
+		// An overlap that was accepted before is not asked about again when
+		// only the title, place or capacity changes.
+		sameInstructor := curInstructorID != nil && in.InstructorID != nil && *curInstructorID == *in.InstructorID
+		if !sameInstructor || !curStartsAt.Equal(startsAt) || !curEndsAt.Equal(endsAt) {
+			if err := checkInstructorOverlapTx(ctx, tx, in, scheduleID, startsAt, endsAt); err != nil {
+				return err
+			}
 		}
 
 		const q = `

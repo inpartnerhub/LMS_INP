@@ -480,13 +480,19 @@ func (s *Service) changePassword(ctx context.Context, userID, currentSessionID i
 	if len(newPassword) < 8 || len(newPassword) > 128 {
 		return "", ErrWeakPassword
 	}
+	if err := CheckPasswordGuessable(newPassword, "", ""); err != nil {
+		return "", err
+	}
 	if currentPassword == newPassword {
 		return "", ErrSamePassword
 	}
 
-	var storedHash string
-	if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, userID).Scan(&storedHash); err != nil {
+	var storedHash, email, fullName string
+	if err := s.pool.QueryRow(ctx, `SELECT password_hash, email, full_name FROM users WHERE id = $1`, userID).Scan(&storedHash, &email, &fullName); err != nil {
 		return "", fmt.Errorf("load user password hash: %w", err)
+	}
+	if err := CheckPasswordGuessable(newPassword, email, fullName); err != nil {
+		return "", err
 	}
 
 	ok, err := VerifyPassword(ctx, currentPassword, storedHash)

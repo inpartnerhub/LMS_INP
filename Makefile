@@ -49,8 +49,11 @@ build-linux: templ assets
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o bin/linux-amd64/seed ./cmd/seed
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o bin/linux-amd64/ops ./cmd/ops
 
+# The tested scripts lock with flock (util-linux), which macOS does not have.
 verify-scripts:
 	bash -n deploy/scripts/*.sh
+	@command -v flock >/dev/null 2>&1 || { \
+		echo "verify-scripts: perintah flock tidak ada. Jalankan di Linux; di macOS pemeriksaan ini hanya berjalan lewat CI." >&2; exit 1; }
 	bash deploy/scripts/ops_guard_test.sh
 	bash deploy/scripts/auto_deploy_test.sh
 

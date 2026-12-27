@@ -8,6 +8,7 @@ var auditActionLabels = map[string]string{
 	"assessment.attempt_submitted":               "Mengumpulkan percobaan asesmen",
 	"assessment.created":                         "Membuat asesmen",
 	"assessment.deleted":                         "Menghapus asesmen",
+	"assessment.extra_attempt_granted":           "Memberi percobaan asesmen tambahan",
 	"assessment.published":                       "Menerbitkan asesmen",
 	"assessment.question_added":                  "Menambah soal asesmen",
 	"assessment.question_deleted":                "Menghapus soal asesmen",

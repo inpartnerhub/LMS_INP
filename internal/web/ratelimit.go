@@ -242,6 +242,16 @@ func (l *LoginRateLimiter) pruneLocked(key string, now time.Time) []time.Time {
 	return kept
 }
 
+// Per-minute GET limits for visitors without a session, all counted per IP.
+// A whole class may open the site from one office address at the same moment:
+// pages are sized for about 100 people going home, catalog, login. Course
+// pictures (13 on a first visit) have their own count, so they can never use
+// up the page limit and lock people out of the login form.
+const (
+	AnonPagesPerMinute  = 600
+	AnonImagesPerMinute = 3000
+)
+
 // PublicRateLimitMiddleware bounds general web traffic per IP so public
 // pages, the catalog, and session-backed views cannot be hammered without
 // limit. Authenticated traffic (validated session principal from LoadSession)
@@ -251,18 +261,24 @@ func (l *LoginRateLimiter) pruneLocked(key string, now time.Time) []time.Time {
 // bounded per user+IP (authenticated) or per IP (anonymous) so expensive
 // mutations cannot be abused without limit. Static assets and /healthz are
 // mounted outside this middleware.
-// Optional anon/authed limiters may be supplied so the caller can run periodic
+// Optional anon/authed/image limiters may be supplied so the caller can run periodic
 // cleanup; defaults are allocated when omitted.
 func PublicRateLimitMiddleware(limiters ...*RateLimiter) func(http.Handler) http.Handler {
-	var anon, authed *RateLimiter
+	var anon, authed, images *RateLimiter
 	if len(limiters) > 0 {
 		anon = limiters[0]
 	}
 	if len(limiters) > 1 {
 		authed = limiters[1]
 	}
+	if len(limiters) > 2 {
+		images = limiters[2]
+	}
 	if anon == nil {
-		anon = NewRateLimiter(240, time.Minute)
+		anon = NewRateLimiter(AnonPagesPerMinute, time.Minute)
+	}
+	if images == nil {
+		images = NewRateLimiter(AnonImagesPerMinute, time.Minute)
 	}
 	if authed == nil {
 		authed = NewRateLimiter(600, time.Minute)
@@ -282,7 +298,10 @@ func PublicRateLimitMiddleware(limiters ...*RateLimiter) func(http.Handler) http
 			var key string
 			switch r.Method {
 			case http.MethodGet, http.MethodHead:
-				if p != nil {
+				if p == nil && isCourseImagePath(r.URL.Path) {
+					limiter = images
+					key = "img:" + ip
+				} else if p != nil {
 					limiter = authed
 					// Per user, not per IP: a whole office or training
 					// class commonly shares one public address.
@@ -314,4 +333,14 @@ func PublicRateLimitMiddleware(limiters ...*RateLimiter) func(http.Handler) http
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// isCourseImagePath matches GET /courses/{id}/thumbnail.
+func isCourseImagePath(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/courses/")
+	if !ok {
+		return false
+	}
+	id, ok := strings.CutSuffix(rest, "/thumbnail")
+	return ok && isNumericPathSegment(id)
 }

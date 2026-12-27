@@ -55,6 +55,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		mgr.Post("/manage/assessments/{id}/questions", h.addQuestion)
 		mgr.Post("/manage/questions/{id}/delete", h.deleteQuestion)
 		mgr.Get("/manage/assessments/{id}/results", h.resultsManage)
+		mgr.Post("/manage/assessments/{id}/extra-attempts", h.grantExtraAttempt)
 	})
 
 	r.Group(func(lrn chi.Router) {
@@ -126,8 +127,24 @@ func (h *Handler) showCreate(w http.ResponseWriter, r *http.Request) {
 		IsRequired:       true,
 		TimeLimitMinutes: 30,
 		MaxAttempts:      3,
-		PassingScore:     70,
+		PassingScore:     defaultPassingScore(c),
 	}, modules, nil, "", ""))
+}
+
+// defaultPassingScore never starts below the course minimum: a learner could
+// pass the quiz and still not complete the course.
+func defaultPassingScore(c course.Course) float64 {
+	const usual = 70.0
+	if c.RequireAssessments && c.MinAssessmentScore != nil {
+		return max(usual, *c.MinAssessmentScore)
+	}
+	return usual
+}
+
+// belowCourseMinimum reports a passing score that may leave a learner with a
+// passed quiz and an unfinished course.
+func belowCourseMinimum(c course.Course, in SaveAssessmentInput) bool {
+	return c.RequireAssessments && in.IsRequired && c.MinAssessmentScore != nil && in.PassingScore < *c.MinAssessmentScore
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +360,29 @@ func (h *Handler) resultsManage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c, _ := h.courseSvc.GetByID(r.Context(), a.CourseID)
-	web.Render(w, r, http.StatusOK, AssessmentResultsPage(c, a, rows, page))
+	web.Render(w, r, http.StatusOK, AssessmentResultsPage(c, a, rows, page, r.URL.Query().Get("flash") == "granted"))
+}
+
+func (h *Handler) grantExtraAttempt(w http.ResponseWriter, r *http.Request) {
+	p := web.PrincipalFromContext(r.Context())
+	assessID, err1 := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	enrollmentID, err2 := strconv.ParseInt(r.FormValue("enrollment_id"), 10, 64)
+	if err1 != nil || err2 != nil || assessID <= 0 || enrollmentID <= 0 {
+		web.Render(w, r, http.StatusBadRequest, web.ErrorPage("400: Parameter Tidak Valid", "ID asesmen atau peserta tidak valid.", "/dashboard"))
+		return
+	}
+	page, _ := strconv.Atoi(r.FormValue("page"))
+	back := resultsPageURL(assessID, web.ClampPage(page))
+	// The service checks that the actor manages this course.
+	if err := h.svc.GrantExtraAttempt(r.Context(), p.UserID, assessID, enrollmentID, web.ClientIP(r)); err != nil {
+		status := mapErrorStatus(err)
+		if status == http.StatusInternalServerError {
+			slog.Error("grant extra attempt failed", "assessment_id", assessID, "enrollment_id", enrollmentID, "error", err)
+		}
+		web.Render(w, r, status, web.ErrorPage("Percobaan Tambahan Tidak Diberikan", web.SafeErrorMessage(status, err), back))
+		return
+	}
+	web.Redirect(w, r, web.PageURL(fmt.Sprintf("/manage/assessments/%d/results", assessID), web.ClampPage(page), "flash", "granted"))
 }
 
 func (h *Handler) learnerOverview(w http.ResponseWriter, r *http.Request) {
@@ -391,6 +430,9 @@ func (h *Handler) takeAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view, err := h.svc.GetAttemptForTaking(r.Context(), p.UserID, attemptID)
+	if redirectToGradedResult(w, r, attemptID, err) {
+		return
+	}
 	if err != nil {
 		web.Render(w, r, mapErrorStatus(err), web.ErrorPage("Percobaan Tidak Dapat Diakses", web.SafeErrorMessage(mapErrorStatus(err), err), "/my-courses"))
 		return
@@ -414,6 +456,9 @@ func (h *Handler) submitAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	courseID, err := h.svc.SubmitAttempt(r.Context(), p.UserID, attemptID, selected, web.ClientIP(r))
+	if redirectToGradedResult(w, r, attemptID, err) {
+		return
+	}
 	if err != nil {
 		backURL := "/my-courses"
 		if courseID > 0 {
@@ -424,6 +469,24 @@ func (h *Handler) submitAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	web.Redirect(w, r, fmt.Sprintf("/learn/attempts/%d/result", attemptID))
+}
+
+// redirectToGradedResult sends the learner to the result when the attempt is
+// already over: the server has graded the autosaved answers by then, so an
+// error page would wrongly suggest that the work is lost. Both errors are only
+// returned to the owner of the attempt.
+func redirectToGradedResult(w http.ResponseWriter, r *http.Request, attemptID int64, err error) bool {
+	var notice string
+	switch {
+	case errors.Is(err, ErrAttemptExpired):
+		notice = "timeup"
+	case errors.Is(err, ErrAttemptClosed):
+		notice = "closed"
+	default:
+		return false
+	}
+	web.Redirect(w, r, fmt.Sprintf("/learn/attempts/%d/result?notice=%s", attemptID, notice))
+	return true
 }
 
 // parseSelectedAnswers reads q_<questionID>=<optionID> form fields. It is
@@ -510,6 +573,12 @@ func (h *Handler) attemptResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	switch r.URL.Query().Get("notice") {
+	case "timeup":
+		res.Notice = "Waktu pengerjaan habis. Jawaban yang sudah tersimpan otomatis telah dikirim dan dinilai."
+	case "closed":
+		res.Notice = "Percobaan ini sudah dikirim atau ditutup sebelumnya. Berikut hasilnya."
+	}
 	web.Render(w, r, http.StatusOK, AttemptResultPage(res))
 }
 
@@ -613,7 +682,7 @@ func mapErrorStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, ErrInUse), errors.Is(err, ErrAssessmentFrozen), errors.Is(err, ErrMaxAttemptsReached), errors.Is(err, ErrPrerequisitesNotMet), errors.Is(err, ErrAttemptClosed), errors.Is(err, ErrAttemptNotSubmitted):
+	case errors.Is(err, ErrInUse), errors.Is(err, ErrAssessmentFrozen), errors.Is(err, ErrMaxAttemptsReached), errors.Is(err, ErrAlreadyPassed), errors.Is(err, ErrExtraAttemptNotNeeded), errors.Is(err, ErrPrerequisitesNotMet), errors.Is(err, ErrAttemptClosed), errors.Is(err, ErrAttemptNotSubmitted):
 		return http.StatusConflict
 	case errors.Is(err, ErrAttemptExpired):
 		return http.StatusGone

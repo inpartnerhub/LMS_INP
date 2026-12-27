@@ -437,6 +437,8 @@ func sanitizeCertFilename(raw string) string {
 
 func mapErrorStatus(err error) int {
 	switch {
+	case errors.Is(err, ErrForbidden):
+		return http.StatusForbidden
 	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, ErrAlreadyRevoked), errors.Is(err, ErrPDFAlreadyGenerated), errors.Is(err, ErrPDFNotDue):

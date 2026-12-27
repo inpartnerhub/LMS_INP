@@ -152,7 +152,8 @@ templ SchedulesTablePartial(vm AdminSchedulesVM) {
 										<div class="text-xs text-inp-muted">
 											{ deliveryLabel(sc.DeliveryMode) }
 											if sc.LocationOrLink != "" {
-												&bull; <span class="break-all">{ sc.LocationOrLink }</span>
+												&bull;
+												@web.LinkifyText(sc.LocationOrLink)
 											}
 										</div>
 									</td>
@@ -181,7 +182,7 @@ templ SchedulesTablePartial(vm AdminSchedulesVM) {
 	</div>
 }
 
-templ ScheduleFormPage(existing *Schedule, in SaveInput, courses []course.Course, instructors []course.InstructorInfo, errMsg string) {
+templ ScheduleFormPage(existing *Schedule, in SaveInput, courses []course.Course, instructors []course.InstructorInfo, errMsg string, overlap bool) {
 	@web.BaseLayout("Form Jadwal Pelatihan") {
 		<div class="flex flex-col gap-6">
 			<section class="inp-page-header flex flex-wrap items-center justify-between gap-4">
@@ -274,6 +275,12 @@ templ ScheduleFormPage(existing *Schedule, in SaveInput, courses []course.Course
 								</select>
 							</label>
 						</div>
+					if overlap {
+						<label class="label cursor-pointer justify-start gap-2">
+							<input type="checkbox" name="allow_overlap" class="checkbox checkbox-primary checkbox-sm"/>
+							<span class="text-sm">Tetap simpan walaupun jadwal instruktur bentrok</span>
+						</label>
+					}
 					<div class="flex justify-end gap-2 pt-2">
 						<a href="/admin/schedules" class="btn btn-ghost">Batal</a>
 						<button type="submit" class="btn btn-primary">Simpan Jadwal</button>

@@ -69,6 +69,12 @@ func (h *Handler) completeLesson(w http.ResponseWriter, r *http.Request) {
 	flash := "completed"
 	if justCompleted {
 		flash = "course_completed"
+	} else if next, _ := strconv.ParseInt(r.FormValue("next_lesson"), 10, 64); next > 0 {
+		web.Redirect(w, r, fmt.Sprintf("/learn/courses/%d/lessons/%d?flash=previous_completed", courseID, next))
+		return
+	} else if next, _ := strconv.ParseInt(r.FormValue("next_assessment"), 10, 64); next > 0 {
+		web.Redirect(w, r, fmt.Sprintf("/learn/courses/%d/assessments/%d", courseID, next))
+		return
 	}
 	web.Redirect(w, r, fmt.Sprintf("/learn/courses/%d/lessons/%d?flash=%s", courseID, lessonID, flash))
 }

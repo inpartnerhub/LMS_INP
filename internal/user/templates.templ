@@ -158,18 +158,17 @@ templ ProfilePage(u UserItem, errMsg, flash string) {
 						<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 							<div>
 								<label for="prof-fullname" class="block text-sm font-semibold text-inp-ink leading-5">
-									Nama Lengkap *
+									Nama Lengkap
 								</label>
 								<input
 									id="prof-fullname"
 									type="text"
-									name="full_name"
 									value={ u.FullName }
-									required
-									autocomplete="name"
-									class="mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue"
+									readonly
+									aria-describedby="prof-fullname-note"
+									class="mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-inp-sky-50 border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue"
 								/>
-								<p class="mt-1 text-xs text-inp-muted">Nama ini tampil pada ruang kerja dan sertifikat.</p>
+								<p id="prof-fullname-note" class="mt-1 text-xs text-inp-muted">Sesuai nama saat mendaftar dan dipakai di sertifikat. Bila ada yang salah, hubungi admin.</p>
 							</div>
 							<div>
 								<label for="prof-email" class="block text-sm font-semibold text-inp-ink leading-5">
@@ -292,7 +291,10 @@ templ AdminUsersPage(vm AdminListVM) {
 						Kelola pengguna internal dan eksternal, tetapkan peran, serta kontrol status aktivasi dan penangguhan.
 					</p>
 				</div>
-				<a href="/admin/users/new" class="btn btn-primary">+ Tambah Pengguna Internal</a>
+				<div class="flex flex-wrap gap-2">
+					<a href="/admin/users/import" class="btn btn-outline">Impor CSV</a>
+					<a href="/admin/users/new" class="btn btn-primary">+ Tambah Pengguna Internal</a>
+				</div>
 			</section>
 			<form
 				method="get"
@@ -623,6 +625,84 @@ templ EditUserPage(u UserItem, roles []role.Role, errMsg, flash string) {
 					</form>
 				</div>
 			}
+		</div>
+	}
+}
+
+templ ImportUsersPage(problems []string) {
+	@web.BaseLayout("Impor Pengguna Internal") {
+		<div class="flex flex-col gap-6">
+			<section class="inp-page-header">
+				<h1 class="inp-h1 text-inp-ink">Impor <span class="text-inp-blue">Pengguna Internal</span></h1>
+				<p class="text-sm text-inp-body mt-1">Buat banyak akun peserta internal sekaligus dari satu berkas CSV.</p>
+			</section>
+			if len(problems) > 0 {
+				<div class="alert alert-error text-sm items-start" role="alert" tabindex="-1" data-focus-after-swap>
+					<div>
+						<p class="font-semibold">Belum ada akun yang dibuat. Perbaiki berkasnya, lalu unggah lagi:</p>
+						<ul class="list-disc pl-5 mt-1">
+							for _, problem := range problems {
+								<li class="break-words">{ problem }</li>
+							}
+						</ul>
+					</div>
+				</div>
+			}
+			<div class="inp-surface p-5 sm:p-6">
+				<form method="post" action="/admin/users/import" enctype="multipart/form-data" class="flex flex-col gap-4">
+					<input type="hidden" name="csrf_token" value={ web.CSRFTokenFromContext(ctx) }/>
+					<div class="text-sm text-inp-body flex flex-col gap-2">
+						<p>Baris pertama berisi judul kolom. Kolom <strong>nama</strong> dan <strong>email</strong> wajib; <strong>telepon</strong> dan <strong>organisasi</strong> boleh tidak ada. Contoh:</p>
+						<pre class="rounded-lg border border-inp-border bg-inp-sky-50 p-3 text-xs overflow-x-auto" tabindex="0" aria-label="Contoh isi berkas CSV">nama,email,telepon,organisasi
+Budi Santoso,budi@contoh.co.id,081200000001,Unit Riset
+Sari Dewi,sari@contoh.co.id,,</pre>
+						<p>{ fmt.Sprintf("Maksimal %d pengguna per berkas. Semua akun mendapat peran peserta; peran lain diatur lewat halaman edit pengguna.", MaxImportRows) }</p>
+					</div>
+					<label class="form-control w-full">
+						<div class="label"><span class="label-text font-medium">Berkas CSV *</span></div>
+						<input type="file" name="file" accept=".csv,text/csv" required class="file-input file-input-bordered w-full"/>
+					</label>
+					<div class="flex justify-end gap-2 pt-2">
+						<a href="/admin/users" class="btn btn-ghost">Batal</a>
+						<button type="submit" class="btn btn-primary">Impor Pengguna</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+templ ImportedUsersPage(users []ImportedUser) {
+	@web.BaseLayout("Hasil Impor Pengguna") {
+		<div class="flex flex-col gap-6">
+			<section class="inp-page-header flex flex-wrap items-center justify-between gap-4">
+				<h1 class="inp-h1 text-inp-ink">Hasil <span class="text-inp-blue">Impor</span></h1>
+				<a href="/admin/users" class="btn btn-outline">Ke Daftar Pengguna</a>
+			</section>
+			<div class="alert alert-success text-sm" role="status"><span>{ fmt.Sprintf("%d akun berhasil dibuat.", len(users)) }</span></div>
+			<div class="rounded-xl border border-inp-gold-soft bg-inp-gold-bg px-5 py-4 text-sm text-inp-gold-dark" role="note">
+				Salin kata sandi sementara di bawah sekarang. Halaman ini hanya tampil sekali. Setiap pengguna akan diminta mengganti kata sandinya saat pertama masuk.
+			</div>
+			<div class="inp-surface overflow-x-auto">
+				<table class="table inp-table-stack text-sm">
+					<thead>
+						<tr>
+							<th scope="col">Nama</th>
+							<th scope="col">Email</th>
+							<th scope="col">Kata Sandi Sementara</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, u := range users {
+							<tr>
+								<td data-label="Nama">{ u.FullName }</td>
+								<td data-label="Email" class="break-all">{ u.Email }</td>
+								<td data-label="Kata Sandi Sementara" class="font-mono">{ u.TempPassword }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 		</div>
 	}
 }

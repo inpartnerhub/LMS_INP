@@ -506,3 +506,13 @@ func TestAdminReadFailsClosedWhenAuditFails(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidTextIs400JSON(t *testing.T) {
+	h, _, _ := testHandler(true)
+	for _, path := range []string{"/api/v1/courses?q=%00", "/api/v1/courses?topic=a%00", "/api/v1/courses?q=%ff", "/api/v1/courses/a%00b"} {
+		rec := serve(h, learner("internal"), http.MethodGet, path)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_text") {
+			t.Errorf("%s = %d %s, want 400 invalid_text", path, rec.Code, rec.Body.String())
+		}
+	}
+}

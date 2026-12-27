@@ -26,8 +26,8 @@ func (s *Service) GetAttemptResult(ctx context.Context, userID, attemptID int64)
 		submittedAt *time.Time
 	)
 	var (
-		maxAttempts     int
-		attemptsUsed    int
+		enrollmentID    int64
+		isPublished     bool
 		audienceAllowed bool
 		enrollStatus    string
 		attemptExpired  bool
@@ -36,9 +36,7 @@ func (s *Service) GetAttemptResult(ctx context.Context, userID, attemptID int64)
 		SELECT aa.id, aa.assessment_id, e.course_id, c.title, a.title,
 		       aa.attempt_number, a.passing_score::float8, aa.status,
 		       aa.score::float8, aa.max_score::float8, aa.percentage::float8, aa.passed,
-		       aa.started_at, aa.submitted_at, e.user_id, a.max_attempts,
-		       (SELECT COUNT(*)::int FROM assessment_attempts used
-		        WHERE used.assessment_id = aa.assessment_id AND used.enrollment_id = aa.enrollment_id),
+		       aa.started_at, aa.submitted_at, e.user_id, e.id, a.is_published,
 		       ` + web.AudienceAccessSQL("c", "u") + `, e.status, (NOW() > aa.expires_at)
 		FROM assessment_attempts aa
 		JOIN assessments a ON a.id = aa.assessment_id
@@ -51,7 +49,7 @@ func (s *Service) GetAttemptResult(ctx context.Context, userID, attemptID int64)
 		&res.AttemptID, &res.AssessmentID, &res.CourseID, &res.CourseTitle, &res.Title,
 		&res.AttemptNumber, &res.PassingScore, &status,
 		&score, &maxScore, &percentage, &passed,
-		&res.StartedAt, &submittedAt, &ownerUserID, &maxAttempts, &attemptsUsed, &audienceAllowed, &enrollStatus, &attemptExpired,
+		&res.StartedAt, &submittedAt, &ownerUserID, &enrollmentID, &isPublished, &audienceAllowed, &enrollStatus, &attemptExpired,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AttemptResultView{}, ErrNotFound
@@ -72,9 +70,15 @@ func (s *Service) GetAttemptResult(ctx context.Context, userID, attemptID int64)
 		return AttemptResultView{}, ErrAttemptNotSubmitted
 	}
 
-	// Withhold the answer key while a retake is still available, so the
-	// review cannot be used to memorize correct answers for the next try.
-	res.AnswerKeyHidden = attemptsUsed < maxAttempts
+	quota, err := loadAttemptQuota(ctx, s.pool, res.AssessmentID, enrollmentID)
+	if err != nil {
+		return AttemptResultView{}, err
+	}
+	res.AnswerKeyHidden = !quota.answerKeyVisible()
+	res.CanRetry = isPublished && quota.canStart()
+	res.InProgress = quota.InProgress
+	res.Exhausted = quota.exhausted()
+	res.CourseCompleted = enrollStatus == "completed"
 
 	res.Score = *score
 	res.MaxScore = *maxScore

@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD) & Spesifikasi Skema Database — INPARTNER LMS
 
-Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS** (**28 tabel**: 18 entitas inti PRD + 10 tabel pendukung teknis, termasuk `assessment_answer_drafts` dari migration `00004`; skema saat ini sampai migration `00015` (`user_identities`), mencakup `audit_logs.hash_version`, trigger `TRUNCATE` append-only, constraint `chk_assessment_attempts_score_range`, `chk_sessions_expiry_after_creation`, dan `users.avatar_storage_key`). Seluruh PK menggunakan `BIGINT GENERATED ALWAYS AS IDENTITY` kecuali tabel lookup/konfigurasi dengan primary key alami (`certificate_sequences.year`, `system_settings.key`, serta composite PK pada `user_roles` dan `course_instructors`).
+Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS** (**29 tabel**: 18 entitas inti PRD + 11 tabel pendukung teknis, termasuk `assessment_answer_drafts` dari migration `00004`; skema saat ini sampai migration `00016` (`assessment_extra_attempts`), mencakup `audit_logs.hash_version`, trigger `TRUNCATE` append-only, constraint `chk_assessment_attempts_score_range`, `chk_sessions_expiry_after_creation`, dan `users.avatar_storage_key`). Seluruh PK menggunakan `BIGINT GENERATED ALWAYS AS IDENTITY` kecuali tabel lookup/konfigurasi dengan primary key alami (`certificate_sequences.year`, `system_settings.key`, serta composite PK pada `user_roles` dan `course_instructors`).
 
 ---
 
@@ -36,6 +36,7 @@ Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS**
 | +8 | *Kode Pemulihan MFA* | `user_mfa_recovery_codes` | Hash kode pemulihan sekali pakai (migration `00014`) |
 | +9 | *Langkah Kedua Login* | `mfa_challenges` | Token challenge MFA berumur pendek (migration `00014`) |
 | +10 | *Login Google* | `user_identities` | Akun Google yang terhubung ke pengguna (migration `00015`) |
+| +11 | *Percobaan Kuis Tambahan* | `assessment_extra_attempts` | Satu baris = satu percobaan tambahan untuk satu peserta (migration `00016`) |
 
 ---
 
@@ -67,6 +68,8 @@ erDiagram
     assessments ||--o{ questions : contains
     questions ||--o{ question_options : offers
     enrollments ||--o{ assessment_attempts : attempts
+    enrollments ||--o{ assessment_extra_attempts : granted
+    assessments ||--o{ assessment_extra_attempts : granted_for
     assessments ||--o{ assessment_attempts : attempted_in
     assessment_attempts ||--o{ assessment_answers : records
     questions ||--o{ assessment_answers : answered_by
@@ -614,6 +617,10 @@ erDiagram
   - **Constraints:**
     - `UNIQUE (attempt_id, question_id)` — mencegah jawaban ganda untuk soal yang sama pada satu attempt.
     - `FOREIGN KEY (selected_option_id, question_id) REFERENCES question_options(id, question_id) ON DELETE RESTRICT`
+- **`assessment_extra_attempts`** (migration `00016`):
+  - `assessment_id`, `enrollment_id`, `course_id` `BIGINT NOT NULL` — composite FK `(assessment_id, course_id)` dan `(enrollment_id, course_id)`, `ON DELETE CASCADE`
+  - `granted_by BIGINT REFERENCES users(id) ON DELETE SET NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+  - Jatah peserta = `assessments.max_attempts` + jumlah baris miliknya. `max_attempts` sendiri tetap terkunci setelah ada percobaan.
 - **`assessment_answer_drafts`** (migration `00004`, composite FK `00010`):
   - `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
   - `attempt_id` + `question_id` + `assessment_id` dengan composite FK yang sama seperti `assessment_answers`
