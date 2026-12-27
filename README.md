@@ -97,6 +97,6 @@ make generated-check       # file hasil generate (templ/CSS/HTMX) tidak drift da
 
 ## Continuous Integration (GitHub Actions)
 
-Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) berjalan otomatis pada `push` dan `pull_request` ke `main` untuk memverifikasi:
+Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) berjalan otomatis pada `push` dan `pull_request` ke `main` dan `Production` untuk memverifikasi:
 - Sintaks seluruh skrip operasional (`make verify-scripts`), `gofmt -l` bersih, `go vet ./...`, `staticcheck` + `govulncheck` (versi tool dipin di Makefile), `shellcheck -S warning` pada `deploy/scripts/*.sh`, `npm audit --audit-level=high` untuk dependensi build CSS, cek perilaku JS + a11y statis (`make frontend-check`), cek drift file hasil generate templ/CSS/HTMX (`make generated-check`), dan cross-compile 4 binary statis Linux (`make build-linux`). GitHub Actions dipin per commit SHA; Dependabot memantau gomod, npm, dan github-actions mingguan.
 - Migrasi Goose, seeding idempoten, seluruh unit test & integration test (`go test -race -count=1 -p 1 ./...`) terhadap service **PostgreSQL 16** dengan database ephemeral `inpartner_lms_ci_test` (`DATABASE_URL` untuk migrasi/seed dan `TEST_DATABASE_URL` untuk integration test menunjuk database yang sama, sehingga suite integrasi benar-benar berjalan di CI), serta simulasi penuh `deploy/scripts/restore-drill.sh`.
