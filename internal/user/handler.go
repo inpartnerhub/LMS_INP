@@ -154,13 +154,11 @@ func (h *Handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fullName := r.FormValue("full_name")
 	phone := r.FormValue("phone")
 	orgName := r.FormValue("organization_name")
 
-	if err := h.svc.UpdateOwnProfile(r.Context(), p.UserID, fullName, phone, orgName, web.ClientIP(r)); err != nil {
+	if err := h.svc.UpdateOwnProfile(r.Context(), p.UserID, phone, orgName, web.ClientIP(r)); err != nil {
 		u, _ := h.svc.GetByID(r.Context(), p.UserID)
-		u.FullName = fullName
 		u.Phone = phone
 		u.OrganizationName = orgName
 		status := http.StatusUnprocessableEntity

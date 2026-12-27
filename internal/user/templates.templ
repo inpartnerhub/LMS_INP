@@ -158,18 +158,17 @@ templ ProfilePage(u UserItem, errMsg, flash string) {
 						<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 							<div>
 								<label for="prof-fullname" class="block text-sm font-semibold text-inp-ink leading-5">
-									Nama Lengkap *
+									Nama Lengkap
 								</label>
 								<input
 									id="prof-fullname"
 									type="text"
-									name="full_name"
 									value={ u.FullName }
-									required
-									autocomplete="name"
-									class="mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-white border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue"
+									readonly
+									aria-describedby="prof-fullname-note"
+									class="mt-1.5 w-full min-h-[46px] px-3.5 py-2 bg-inp-sky-50 border border-inp-border-ui rounded-lg text-sm text-inp-ink placeholder:text-inp-muted focus:border-inp-blue"
 								/>
-								<p class="mt-1 text-xs text-inp-muted">Nama ini tampil pada ruang kerja dan sertifikat.</p>
+								<p id="prof-fullname-note" class="mt-1 text-xs text-inp-muted">Sesuai nama saat mendaftar dan dipakai di sertifikat. Bila ada yang salah, hubungi admin.</p>
 							</div>
 							<div>
 								<label for="prof-email" class="block text-sm font-semibold text-inp-ink leading-5">

@@ -613,21 +613,19 @@ func (s *Service) ResetMFAByAdmin(ctx context.Context, actorID int64, actorIsSup
 	})
 }
 
-// UpdateOwnProfile updates the authenticated user's own full name, phone, and organization name.
-func (s *Service) UpdateOwnProfile(ctx context.Context, userID int64, fullName, phone, orgName, ip string) error {
-	cleanName := strings.TrimSpace(fullName)
+// UpdateOwnProfile updates the authenticated user's own phone and organization
+// name. The full name stays as registered because certificates carry it; only
+// an admin corrects it, through UpdateByAdmin.
+func (s *Service) UpdateOwnProfile(ctx context.Context, userID int64, phone, orgName, ip string) error {
 	cleanPhone := strings.TrimSpace(phone)
 	cleanOrg := strings.TrimSpace(orgName)
-	if cleanName == "" {
-		return fmt.Errorf("%w: nama lengkap wajib diisi", ErrValidation)
-	}
-	if err := checkProfileLengths(cleanName, cleanPhone, cleanOrg); err != nil {
+	if err := checkProfileLengths("", cleanPhone, cleanOrg); err != nil {
 		return err
 	}
 
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE users SET full_name = $1, phone = $2, organization_name = $3, updated_at = NOW() WHERE id = $4`,
-			cleanName, cleanPhone, cleanOrg, userID)
+		tag, err := tx.Exec(ctx, `UPDATE users SET phone = $1, organization_name = $2, updated_at = NOW() WHERE id = $3`,
+			cleanPhone, cleanOrg, userID)
 		if err != nil {
 			return fmt.Errorf("update profile: %w", err)
 		}

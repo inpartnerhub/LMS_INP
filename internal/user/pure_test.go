@@ -91,8 +91,8 @@ func TestUpdateByAdminAndResetPasswordValidationBeforeDB(t *testing.T) {
 	if err := svc.ResetPasswordByAdmin(ctx, 1, true, 2, "pendek", "127.0.0.1", ""); !errors.Is(err, ErrValidation) {
 		t.Errorf("ResetPasswordByAdmin short: err = %v, want ErrValidation", err)
 	}
-	if err := svc.UpdateOwnProfile(ctx, 2, " ", "", "", "127.0.0.1"); !errors.Is(err, ErrValidation) {
-		t.Errorf("UpdateOwnProfile empty name: err = %v, want ErrValidation", err)
+	if err := svc.UpdateOwnProfile(ctx, 2, strings.Repeat("1", 33), "", "127.0.0.1"); !errors.Is(err, ErrValidation) {
+		t.Errorf("UpdateOwnProfile long phone: err = %v, want ErrValidation", err)
 	}
 }
 
