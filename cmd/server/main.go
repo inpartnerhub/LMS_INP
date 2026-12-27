@@ -84,6 +84,9 @@ func main() {
 	roleSvc := role.NewService(pool)
 	authSvc := auth.NewService(pool, cfg.SessionTTL, cfg.SessionIdleTimeout)
 	authSvc.SetMFAKey(cfg.MFAEncryptionKey)
+	if cfg.IsProduction() && len(cfg.MFAEncryptionKey) == 0 {
+		logger.Warn("MFA_ENCRYPTION_KEY is not set: nobody can turn on two-factor login")
+	}
 	regSvc := registration.NewService(pool)
 	userSvc := user.NewService(pool, roleSvc)
 	userSvc.SetStore(store)
