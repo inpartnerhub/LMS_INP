@@ -264,6 +264,70 @@ function storage(initial = {}) {
     beacons.length === 1 && beacons[0].data.answers === "v3");
 }
 
+// ---------- timer.js after the session ended ----------
+{
+  const doc = makeDocument();
+  doc.createElement = (tag) => new El(tag);
+  doc.createTextNode = (text) => { const n = new El("#text"); n.textContent = text; return n; };
+  const form = new El("form");
+  form.setAttribute("data-autosave-url", "/autosave");
+  const status = new El("span");
+  status.appendChild = (c) => { status.children.push(c); };
+  const token = { value: "lama" };
+  form.querySelector = (sel) =>
+    sel === "[data-autosave-status]" ? status : sel === 'input[name="csrf_token"]' ? token : null;
+  doc.querySelector = (sel) => (sel === "[data-attempt-form]" ? form : null);
+  const timers = [];
+  const calls = [];
+  const sandbox = {
+    document: doc, console, URL,
+    FormData: class { constructor() { this.token = token.value; } },
+    fetch: (url, opts) => new Promise((resolve, reject) => calls.push({ url, opts, resolve, reject })),
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout: () => {}, setInterval: () => 0,
+    DOMParser: class {
+      parseFromString(source) {
+        const m = source.match(/value="(.*?)"/);
+        return { querySelector: () => (m ? { getAttribute: () => m[1] } : null) };
+      }
+    },
+  };
+  sandbox.window = { addEventListener: () => {}, location: { href: "https://lms.test/learn/attempts/7" } };
+  vm.createContext(sandbox);
+  vm.runInContext(readFileSync("web/static/js/timer.js", "utf8"), sandbox);
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+  const runTimers = () => { for (const fn of timers.splice(0)) fn(); };
+
+  form.dispatch("change");
+  runTimers();
+  calls[0].resolve({ ok: false, status: 403 });
+  await settle();
+  check("refused save checks the session", calls.length === 2 && calls[1].url.endsWith("/learn/attempts/7"));
+  calls[1].resolve({ ok: true, redirected: true, url: "https://lms.test/login?next=x" });
+  await settle();
+  check("ended session is named and offers a login link",
+    status.textContent.includes("Sesi Anda berakhir") && !status.textContent.includes("koneksi") &&
+    status.children[0].getAttribute("href") === "/login" && status.children[0].getAttribute("target") === "_blank");
+
+  // Logged in again in another tab: the page picks up the new token itself.
+  runTimers();
+  calls[2].resolve({ ok: false, status: 403 });
+  await settle();
+  calls[3].resolve({ ok: true, redirected: false, text: async () => '<input value="baru">' });
+  await settle();
+  check("answers are saved with the new session token",
+    calls.length === 5 && calls[4].url === "/autosave" && calls[4].opts.body.token === "baru");
+  calls[4].resolve({ ok: true, status: 200 });
+  await settle();
+  check("status is back to saved", status.textContent === "Jawaban tersimpan otomatis.");
+
+  form.dispatch("change");
+  runTimers();
+  calls[5].reject(new Error("offline"));
+  await settle();
+  check("a real connection failure still says so", status.textContent.includes("Periksa koneksi"));
+}
+
 // ---------- timer.js counts down on the server clock ----------
 for (const [label, skewMs, leftMs, text, submits] of [
   ["fast device clock does not submit early", 10 * 60000, 5 * 60000, "05:00", 0],

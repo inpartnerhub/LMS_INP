@@ -22,6 +22,64 @@
     if (statusEl) statusEl.textContent = text;
   }
 
+  function showSessionEnded() {
+    if (!statusEl) return;
+    statusEl.textContent = "Sesi Anda berakhir, jawaban terakhir belum tersimpan. Biarkan halaman ini terbuka, lalu ";
+    var link = document.createElement("a");
+    link.setAttribute("href", "/login");
+    link.setAttribute("target", "_blank");
+    link.setAttribute("rel", "noopener");
+    link.setAttribute("class", "font-semibold underline");
+    link.textContent = "masuk lagi di tab baru";
+    statusEl.appendChild(link);
+    statusEl.appendChild(document.createTextNode("."));
+  }
+
+  // A save is refused when the session ended, and still after logging in
+  // again in another tab, because the form carries the old session's token.
+  // Read this page again: the login page means the session is gone, the quiz
+  // page brings the new token, so the answers here are saved without a reload.
+  function recoverSession() {
+    fetch(window.location.href, {
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "fetch" }
+    })
+      .then(function (res) {
+        if (res.redirected && /\/result$/.test(new URL(res.url).pathname)) {
+          setStatus("Percobaan ini sudah ditutup. Muat ulang halaman untuk melihat hasilnya.");
+          return;
+        }
+        if (res.redirected) {
+          showSessionEnded();
+          scheduleRetry();
+          return;
+        }
+        if (!res.ok) {
+          setStatus("Jawaban tidak dapat disimpan karena akses Anda ke asesmen ini berubah. Hubungi instruktur.");
+          return;
+        }
+        return res.text().then(function (html) {
+          var fresh = new DOMParser()
+            .parseFromString(html, "text/html")
+            .querySelector('[data-attempt-form] input[name="csrf_token"]');
+          var field = form.querySelector('input[name="csrf_token"]');
+          if (fresh && field && fresh.getAttribute("value") !== field.value) {
+            field.value = fresh.getAttribute("value");
+            autosave();
+            return;
+          }
+          setStatus("Jawaban belum dapat disimpan. Mencoba lagi…");
+          scheduleRetry();
+        });
+      })
+      .catch(connectionFailed);
+  }
+
+  function connectionFailed() {
+    setStatus("Gagal menyimpan otomatis. Periksa koneksi Anda.");
+    scheduleRetry();
+  }
+
   function isDirty() {
     return revision > savedRevision;
   }
@@ -51,7 +109,9 @@
       .then(function (res) {
         inFlight = false;
         abortInFlight = null;
-        if (res.ok) {
+        if (res.redirected || res.status === 401 || res.status === 403) {
+          recoverSession();
+        } else if (res.ok) {
           if (inFlightRevision > savedRevision) {
             savedRevision = inFlightRevision;
           }
@@ -64,8 +124,10 @@
           }
         } else if (res.status === 410) {
           setStatus("Waktu pengerjaan telah habis.");
+        } else if (res.status === 409) {
+          setStatus("Percobaan ini sudah ditutup. Muat ulang halaman untuk melihat hasilnya.");
         } else {
-          setStatus("Gagal menyimpan otomatis. Periksa koneksi Anda.");
+          setStatus("Server belum dapat menyimpan jawaban. Mencoba lagi…");
           scheduleRetry();
         }
       })
@@ -75,8 +137,7 @@
         // Intentional abort from flushAutosave (beacon carries the
         // newer answers) or a real submit: not a save failure.
         if (submitting || !isDirty()) return;
-        setStatus("Gagal menyimpan otomatis. Periksa koneksi Anda.");
-        scheduleRetry();
+        connectionFailed();
       });
   }
 
