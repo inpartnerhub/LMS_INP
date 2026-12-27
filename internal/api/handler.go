@@ -194,6 +194,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		api.Group(func(v1 chi.Router) {
 			v1.Use(h.requireAuth)
 			v1.Use(h.rateLimit)
+			v1.Use(rejectInvalidText)
 			v1.Get("/v1/courses", h.listCourses)
 			v1.Get("/v1/courses/{slug}", h.courseDetail)
 			v1.Get("/v1/courses/{slug}/schedules", h.courseSchedules)
@@ -260,6 +261,17 @@ func (h *Handler) docsGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.deps.DocsEnabled {
 			writeError(w, http.StatusNotFound, "not_found", "Endpoint API tidak ditemukan.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// rejectInvalidText stops text PostgreSQL cannot store before it becomes a 500.
+func rejectInvalidText(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !web.ValidRequestText(r) {
+			writeError(w, http.StatusBadRequest, "invalid_text", "Parameter memuat karakter yang tidak didukung.")
 			return
 		}
 		next.ServeHTTP(w, r)

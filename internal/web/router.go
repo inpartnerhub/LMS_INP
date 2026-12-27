@@ -218,6 +218,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		webRouter.Use(LoadSession(deps.SessionCookieName, deps.SessionResolver))
 		webRouter.Use(PublicRateLimitMiddleware(deps.PublicAnonLimiter, deps.PublicAuthedLimiter, deps.PublicImageLimiter))
 		webRouter.Use(CSRFMiddleware(deps.IsProduction, deps.UploadAuthorizer))
+		webRouter.Use(RejectInvalidText)
 		webRouter.Use(RequirePasswordChanged)
 
 		webRouter.Get("/", func(w http.ResponseWriter, r *http.Request) {
