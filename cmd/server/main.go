@@ -105,7 +105,8 @@ func main() {
 	rateLimiter := web.NewLoginRateLimiter(5, 5*time.Minute)
 	// Public registration: at most 10 attempts/hour per IP and per email.
 	registrationLimiter := web.NewRateLimiter(10, time.Hour)
-	publicAnonLimiter := web.NewRateLimiter(240, time.Minute)
+	publicAnonLimiter := web.NewRateLimiter(web.AnonPagesPerMinute, time.Minute)
+	publicImageLimiter := web.NewRateLimiter(web.AnonImagesPerMinute, time.Minute)
 	publicAuthedLimiter := web.NewRateLimiter(600, time.Minute)
 
 	roleHandler := role.NewHandler(roleSvc)
@@ -139,7 +140,7 @@ func main() {
 	}
 	startWorker(func() { runSessionCleanupLoop(workerCtx, authSvc, logger) })
 	startWorker(func() {
-		runRateLimiterCleanupLoop(workerCtx, rateLimiter, authHandler.IPLimiter(), authHandler.ChangeLimiter(), authHandler.MFALimiter(), authHandler.MFAAccountLimiter(), registrationLimiter, publicAnonLimiter, publicAuthedLimiter, apiHandler.Limiter())
+		runRateLimiterCleanupLoop(workerCtx, rateLimiter, authHandler.IPLimiter(), authHandler.ChangeLimiter(), authHandler.MFALimiter(), authHandler.MFAAccountLimiter(), registrationLimiter, publicAnonLimiter, publicAuthedLimiter, publicImageLimiter, apiHandler.Limiter())
 	})
 	startWorker(func() { runCertificatePDFWorker(workerCtx, certSvc, logger) })
 	startWorker(func() { runAssessmentExpiryLoop(workerCtx, assessmentSvc, logger) })
@@ -161,6 +162,7 @@ func main() {
 		PublicSchedules:     scheduleSvc,
 		PublicAnonLimiter:   publicAnonLimiter,
 		PublicAuthedLimiter: publicAuthedLimiter,
+		PublicImageLimiter:  publicImageLimiter,
 		HTTPMetrics:         httpMetrics,
 		RegisterRoutes: func(r chi.Router) {
 			authHandler.RegisterRoutes(r)

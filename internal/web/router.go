@@ -160,6 +160,7 @@ type Dependencies struct {
 	// expired entries. When nil, defaults are created inside the router.
 	PublicAnonLimiter   *RateLimiter
 	PublicAuthedLimiter *RateLimiter
+	PublicImageLimiter  *RateLimiter
 	// Optional HTTP metrics collector (latency percentiles and status counts).
 	HTTPMetrics *HTTPMetrics
 }
@@ -215,7 +216,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		})
 		webRouter.Use(LoadBranding(deps.Branding))
 		webRouter.Use(LoadSession(deps.SessionCookieName, deps.SessionResolver))
-		webRouter.Use(PublicRateLimitMiddleware(deps.PublicAnonLimiter, deps.PublicAuthedLimiter))
+		webRouter.Use(PublicRateLimitMiddleware(deps.PublicAnonLimiter, deps.PublicAuthedLimiter, deps.PublicImageLimiter))
 		webRouter.Use(CSRFMiddleware(deps.IsProduction, deps.UploadAuthorizer))
 		webRouter.Use(RequirePasswordChanged)
 
@@ -281,7 +282,7 @@ func notFoundPage(deps Dependencies) http.Handler {
 		TrackCurrentPath,
 		LoadBranding(deps.Branding),
 		LoadSession(deps.SessionCookieName, deps.SessionResolver),
-		PublicRateLimitMiddleware(deps.PublicAnonLimiter, deps.PublicAuthedLimiter),
+		PublicRateLimitMiddleware(deps.PublicAnonLimiter, deps.PublicAuthedLimiter, deps.PublicImageLimiter),
 		CSRFMiddleware(deps.IsProduction, deps.UploadAuthorizer),
 	).Handler(render)
 }
