@@ -147,7 +147,7 @@ if [[ -e "${ops_lock}" ]]; then
   lock_rc=0
   flock -n -E 75 "${ops_lock}" true || lock_rc=$?
   if [[ "${lock_rc}" == "75" ]]; then
-    say "a backup or another ops task is running; ${VERSION} waits until it is done."
+    status "WAITING: ${VERSION} is installed when the running backup or other ops task is done (running: $(current_version))."
     exit 0
   fi
 fi
@@ -198,7 +198,7 @@ if [[ "${deploy_rc}" == "75" ]]; then
   # The other task started after the check above. Nothing was changed.
   printf '%s\n' "${attempted}" > "${STATE}/attempted"
   rm -rf "${work}" "${dump}"
-  say "a backup or another ops task is running; ${VERSION} waits until it is done."
+  status "WAITING: ${VERSION} is installed when the running backup or other ops task is done (running: $(current_version))."
   exit 0
 fi
 if [[ "${deploy_rc}" != "0" ]]; then

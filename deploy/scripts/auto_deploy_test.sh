@@ -103,7 +103,7 @@ check "after the repair the stop is forgotten" "$(ls "${TMP}/state/left-stopped"
 # A running backup only postpones a build.
 fresh; publish 30; : > "${TMP}/app/.ops.lock"
 exec 7< "${TMP}/app/.ops.lock"; flock 7; run A=1
-check "a build waits for a running backup" "${RC}:$(log)" "0:"
+check "a build waits for a running backup" "${RC}:$(log):$(grep -c WAITING "${TMP}/state/status")" "0::1"
 exec 7<&-; run DEPLOY_RC=75
 check "a backup that starts later postpones the build too" "${RC}:$(log):$(ls "${TMP}/state/backups")" "0:executed:"
 run A=1; check "after the backup the build is deployed" "${RC}:$(log)" "0:executed deploy $(version 30)"

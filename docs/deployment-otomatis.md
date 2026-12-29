@@ -46,6 +46,7 @@ Kalau `inpartner-lms.service` sengaja dihentikan, deploy menunggu sampai service
 
 | Isi `status` | Keadaan | Tindakan |
 |---|---|---|
+| `WAITING` | Backup atau tugas operasi lain masih berjalan, aplikasi tidak disentuh | Tidak perlu apa-apa; dicoba lagi tiap menit. Kalau berjam-jam, periksa `systemctl status inpartner-lms-backup` |
 | `FAILED before deploying` | Aplikasi tidak disentuh | Dicoba lagi tiap 10 menit; baca alasannya di `status` |
 | `FAILED to deploy` | Pemasangan gagal, rilis lama masih terpasang | Pastikan aplikasi jalan, lalu perbaiki lewat PR baru |
 | `APP IS STOPPED` | Biasanya migrasi berhenti di tengah; aplikasi sengaja tetap mati | Perbaiki lewat PR baru: build berikutnya dipasang sendiri dan menyalakan aplikasi. Jangan menyalakan rilis lama pada database yang baru setengah dimigrasi |
