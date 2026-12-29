@@ -44,3 +44,20 @@ func TestAuthenticatedLimitIsPerUserNotPerIP(t *testing.T) {
 		t.Fatalf("user 2 on the same IP = %d, want 200", got)
 	}
 }
+
+// A class of 100 on one public IP opens the site, the login page and the three
+// Google steps within the same minute.
+func TestClassSigningInWithGoogleFitsTheLimits(t *testing.T) {
+	h := PublicRateLimitMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	for person := range 100 {
+		for _, path := range []string{"/", "/login", "/login/google", "/login/google/callback", "/login/google/link"} {
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r.RemoteAddr = "198.51.100.10:1234"
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Fatalf("person %d got %d on %s", person+1, w.Code, path)
+			}
+		}
+	}
+}

@@ -130,3 +130,77 @@ func TestResetMFAByAdminIntegration(t *testing.T) {
 		t.Error("edit page still offers the reset after MFA is off")
 	}
 }
+
+// A reset must also cut a Google account someone else may have linked.
+func TestResetPasswordUnlinksGoogleIntegration(t *testing.T) {
+	pool, ctx, actor, target := setupTwoSuperAdmins(t)
+	hash, err := auth.HashPassword(ctx, mfaResetActorPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2`, hash, actor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_identities (user_id, provider, subject) VALUES ($1, 'google', 'reset-target')`, target); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(pool, role.NewService(pool))
+	if u, err := svc.GetByID(ctx, target); err != nil || !u.GoogleLinked {
+		t.Fatalf("before reset: linked = %v, err = %v", u.GoogleLinked, err)
+	}
+	if err := svc.ResetPasswordByAdmin(ctx, actor, true, target, "SandiBaru#2026", "", mfaResetActorPassword); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := svc.GetByID(ctx, target); err != nil || u.GoogleLinked {
+		t.Fatalf("after reset: linked = %v, err = %v", u.GoogleLinked, err)
+	}
+}
+
+// Admins must use a password, so a promotion also ends a session that came
+// from Google.
+func TestPromotionToAdminUnlinksGoogleIntegration(t *testing.T) {
+	pool, ctx, actor, target := setupTwoSuperAdmins(t)
+	hash, err := auth.HashPassword(ctx, mfaResetActorPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2`, hash, actor); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(pool, role.NewService(pool))
+	setRoles := func(roles ...string) {
+		t.Helper()
+		in := UpdateInput{FullName: "Peserta Google", Roles: roles, ActorPassword: mfaResetActorPassword}
+		if err := svc.UpdateByAdmin(ctx, actor, true, target, in, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func() (linked bool, sessions int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM user_identities WHERE user_id = $1),
+			       (SELECT COUNT(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL)
+		`, target).Scan(&linked, &sessions); err != nil {
+			t.Fatal(err)
+		}
+		return linked, sessions
+	}
+
+	setRoles(web.RoleLearner)
+	for _, q := range []string{
+		`INSERT INTO user_identities (user_id, provider, subject) VALUES ($1, 'google', 'promotion-target')`,
+		`INSERT INTO sessions (user_id, token_hash, ip_address, user_agent, expires_at) VALUES ($1, md5(random()::text) || md5(random()::text), '', '', NOW() + INTERVAL '1 hour')`,
+	} {
+		if _, err := pool.Exec(ctx, q, target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setRoles(web.RoleLearner, web.RoleInstructor)
+	if linked, sessions := state(); !linked || sessions != 1 {
+		t.Fatalf("instructor: linked=%v sessions=%d, want kept", linked, sessions)
+	}
+	setRoles(web.RoleLearningAdmin)
+	if linked, sessions := state(); linked || sessions != 0 {
+		t.Fatalf("admin: linked=%v sessions=%d, want both gone", linked, sessions)
+	}
+}

@@ -10,6 +10,7 @@ import (
 
 	"inpartner-lms/internal/web"
 
+	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -24,10 +25,14 @@ type Handler struct {
 	// mfaAccountLimiter caps wrong second-factor codes per user across all IPs.
 	mfaAccountLimiter *web.RateLimiter
 	// ipLimiter caps failed logins per IP across all accounts.
-	ipLimiter  *web.RateLimiter
-	cookieName string
-	sessionTTL time.Duration
-	isProd     bool
+	ipLimiter *web.RateLimiter
+	// google is nil when Google sign-in is not configured.
+	google *GoogleAuth
+	// googleLimiter caps failed Google callbacks per IP.
+	googleLimiter *web.RateLimiter
+	cookieName    string
+	sessionTTL    time.Duration
+	isProd        bool
 }
 
 // loginIPAttempts bounds failed (and in-flight) logins per IP in
@@ -58,6 +63,7 @@ func NewHandler(svc *Service, rateLimiter *web.LoginRateLimiter, cookieName stri
 		mfaLimiter:        web.NewRateLimiter(5, 5*time.Minute),
 		mfaAccountLimiter: web.NewRateLimiter(mfaAccountAttempts, mfaAccountWindow),
 		ipLimiter:         web.NewRateLimiter(loginIPAttempts, loginIPWindow),
+		googleLimiter:     web.NewRateLimiter(loginIPAttempts, loginIPWindow),
 		cookieName:        cookieName,
 		sessionTTL:        sessionTTL,
 		isProd:            isProd,
@@ -90,6 +96,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Post("/login", h.submitLogin)
 	r.Get("/login/mfa", h.showLoginMFA)
 	r.Post("/login/mfa", h.submitLoginMFA)
+	h.registerGoogleRoutes(r)
 
 	r.With(web.RequireAuth).Post("/logout", h.logout)
 	r.With(web.RequireAuth).Get("/profile/change-password", h.showChangePassword)
@@ -120,23 +127,50 @@ func (h *Handler) showLogin(w http.ResponseWriter, r *http.Request) {
 		notice = "Sesi Anda telah berakhir. Silakan masuk kembali untuk melanjutkan."
 	case "mfa_expired":
 		notice = "Sesi verifikasi dua faktor telah kedaluwarsa atau tidak valid. Silakan masuk kembali."
+	default:
+		errMsg, notice = googleNotice(r.URL.Query().Get("notice"))
 	}
 
 	nextPath := sanitizeNextPath(r.URL.Query().Get("next"))
-	web.Render(w, r, http.StatusOK, LoginPage("", nextPath, errMsg, notice))
+	web.Render(w, r, http.StatusOK, h.loginPage("", nextPath, errMsg, notice))
 }
 
 func (h *Handler) submitLogin(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		web.Render(w, r, http.StatusBadRequest, LoginPage("", "", "Permintaan tidak valid.", ""))
+		web.Render(w, r, http.StatusBadRequest, h.loginPage("", "", "Permintaan tidak valid.", ""))
 		return
 	}
 
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	password := r.FormValue("password")
 	nextPath := sanitizeNextPath(r.FormValue("next"))
-	ip := web.ClientIP(r)
-	limitIP := web.RateLimitIP(ip)
+
+	release, ok := h.acquireLoginQuota(w, r, email)
+	if !ok {
+		web.Render(w, r, http.StatusTooManyRequests, h.loginPage(email, nextPath, loginLimitedMessage, ""))
+		return
+	}
+
+	outcome, err := h.svc.AuthenticateStep(r.Context(), email, password, web.ClientIP(r), r.UserAgent(), nextPath)
+	if err != nil {
+		status, msg := loginErrorResponse(err, email)
+		web.Render(w, r, status, h.loginPage(email, nextPath, msg, ""))
+		return
+	}
+	release()
+	h.finishLogin(w, r, outcome, nextPath)
+}
+
+const loginLimitedMessage = "Terlalu banyak percobaan masuk yang gagal. Silakan tunggu beberapa menit sebelum mencoba lagi."
+
+func (h *Handler) loginPage(email, nextPath, errMsg, notice string) templ.Component {
+	return LoginPage(email, nextPath, errMsg, notice, h.google != nil)
+}
+
+// acquireLoginQuota takes one password attempt for this IP and account, and
+// sets Retry-After when none is left. Call release after a correct password.
+func (h *Handler) acquireLoginQuota(w http.ResponseWriter, r *http.Request, email string) (release func(), ok bool) {
+	limitIP := web.RateLimitIP(web.ClientIP(r))
 	ipKey := "ip:" + limitIP
 	emailForKey := email
 	if len(emailForKey) > 254 {
@@ -148,78 +182,74 @@ func (h *Handler) submitLogin(w http.ResponseWriter, r *http.Request) {
 
 	if !h.ipLimiter.TryAcquire(ipKey) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(h.ipLimiter.RetryAfter(ipKey).Seconds())+1))
-		web.Render(w, r, http.StatusTooManyRequests, LoginPage(
-			email,
-			nextPath,
-			"Terlalu banyak percobaan masuk yang gagal. Silakan tunggu beberapa menit sebelum mencoba lagi.",
-			"",
-		))
-		return
+		return nil, false
 	}
 	if emailForKey != "" && !h.rateLimiter.TryAcquire(emailKey) {
 		// Nothing was guessed, so this must not use up the shared IP quota:
 		// one person retrying a locked account would lock out the whole office.
 		h.ipLimiter.Release(ipKey)
 		w.Header().Set("Retry-After", strconv.Itoa(int(h.rateLimiter.RetryAfter(emailKey).Seconds())+1))
-		web.Render(w, r, http.StatusTooManyRequests, LoginPage(
-			email,
-			nextPath,
-			"Terlalu banyak percobaan masuk yang gagal. Silakan tunggu beberapa menit sebelum mencoba lagi.",
-			"",
-		))
-		return
+		return nil, false
 	}
+	return func() {
+		// Give back only this attempt: a full reset would let anyone with one
+		// valid account keep clearing the IP counter while guessing others.
+		h.ipLimiter.Release(ipKey)
+		h.rateLimiter.Reset(emailKey)
+	}, true
+}
 
-	outcome, err := h.svc.AuthenticateStep(r.Context(), email, password, ip, r.UserAgent(), nextPath)
-	if err != nil {
-		status := http.StatusUnauthorized
-		msg := "Email atau kata sandi tidak valid."
-		var rejectedErr *AccountRejectedError
-		switch {
-		case errors.As(err, &rejectedErr):
-			status = http.StatusForbidden
-			msg = rejectedErr.Error()
-		case errors.Is(err, ErrAccountInactive):
-			status = http.StatusForbidden
-			msg = err.Error()
-		case errors.Is(err, ErrAccountSuspended):
-			status = http.StatusForbidden
-			msg = err.Error()
-		case errors.Is(err, ErrMFANotConfigured):
-			slog.Error("mfa login blocked: server encryption key missing", "email", email)
-			status = http.StatusServiceUnavailable
-			msg = "Autentikasi dua faktor (MFA) sedang tidak tersedia karena konfigurasi server belum lengkap."
-		case !errors.Is(err, ErrInvalidCredentials):
-			slog.Error("authenticate failed", "error", err)
-			status = http.StatusInternalServerError
-			msg = "Terjadi kesalahan sistem saat memproses login."
-		}
-
-		web.Render(w, r, status, LoginPage(email, nextPath, msg, ""))
-		return
+// loginErrorResponse maps a refused sign-in to its HTTP status and message.
+func loginErrorResponse(err error, email string) (int, string) {
+	var rejectedErr *AccountRejectedError
+	switch {
+	case errors.As(err, &rejectedErr):
+		return http.StatusForbidden, rejectedErr.Error()
+	case errors.Is(err, ErrAccountInactive), errors.Is(err, ErrAccountSuspended):
+		return http.StatusForbidden, err.Error()
+	case errors.Is(err, ErrGoogleAdminAccount), errors.Is(err, ErrGoogleTemporaryPassword),
+		errors.Is(err, ErrGoogleIdentityInUse), errors.Is(err, ErrGoogleAlreadyLinked):
+		return http.StatusForbidden, sentence(err)
+	case errors.Is(err, ErrGoogleNotLinked):
+		// The link was removed while this sign-in was running.
+		return http.StatusConflict, sentence(err)
+	case errors.Is(err, ErrMFANotConfigured):
+		slog.Error("mfa login blocked: server encryption key missing", "email", email)
+		return http.StatusServiceUnavailable, "Autentikasi dua faktor (MFA) sedang tidak tersedia karena konfigurasi server belum lengkap."
+	case errors.Is(err, ErrInvalidCredentials):
+		return http.StatusUnauthorized, "Email atau kata sandi tidak valid."
+	default:
+		slog.Error("authenticate failed", "error", err)
+		return http.StatusInternalServerError, "Terjadi kesalahan sistem saat memproses login."
 	}
+}
 
-	// Give back only this attempt: a full reset would let anyone with one
-	// valid account keep clearing the IP counter while guessing others.
-	h.ipLimiter.Release(ipKey)
-	h.rateLimiter.Reset(emailKey)
+// sentence turns an error text into a message with a capital and a full stop.
+func sentence(err error) string {
+	msg := err.Error()
+	return strings.ToUpper(msg[:1]) + msg[1:] + "."
+}
 
+// finishLogin sends the browser to the MFA step or signs it in.
+func (h *Handler) finishLogin(w http.ResponseWriter, r *http.Request, outcome LoginOutcome, nextPath string) {
 	if outcome.MFAChallengeToken != "" {
 		h.setMFACookie(w, outcome.MFAChallengeToken)
 		web.Redirect(w, r, "/login/mfa")
 		return
 	}
-
+	if old := web.PrincipalFromContext(r.Context()); old != nil {
+		h.svc.retireSession(r.Context(), old.SessionID)
+	}
 	h.setSessionCookie(w, outcome.SessionToken)
 	redirectAfterLogin(w, r, outcome.Principal, nextPath)
 }
 
 func (h *Handler) showLoginMFA(w http.ResponseWriter, r *http.Request) {
-	if p := web.PrincipalFromContext(r.Context()); p != nil {
+	cookie, err := r.Cookie(h.mfaCookieName())
+	if h.signedInWithoutLink(r, cookie) {
 		web.Redirect(w, r, "/dashboard")
 		return
 	}
-	cookie, err := r.Cookie(h.mfaCookieName())
 	if err != nil {
 		web.Redirect(w, r, "/login?notice=mfa_expired")
 		return
@@ -232,12 +262,25 @@ func (h *Handler) showLoginMFA(w http.ResponseWriter, r *http.Request) {
 	web.Render(w, r, http.StatusOK, LoginMFAPage(""))
 }
 
+// signedInWithoutLink reports whether the MFA step is pointless: the browser is
+// signed in already and is not confirming a new Google link.
+func (h *Handler) signedInWithoutLink(r *http.Request, challenge *http.Cookie) bool {
+	if web.PrincipalFromContext(r.Context()) == nil {
+		return false
+	}
+	if challenge == nil {
+		return true
+	}
+	_, linking := h.linkAwaitingMFA(r, challenge.Value)
+	return !linking
+}
+
 func (h *Handler) submitLoginMFA(w http.ResponseWriter, r *http.Request) {
-	if p := web.PrincipalFromContext(r.Context()); p != nil {
+	cookie, err := r.Cookie(h.mfaCookieName())
+	if h.signedInWithoutLink(r, cookie) {
 		web.Redirect(w, r, "/dashboard")
 		return
 	}
-	cookie, err := r.Cookie(h.mfaCookieName())
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		h.clearMFACookie(w)
 		web.Redirect(w, r, "/login?notice=mfa_expired")
@@ -271,13 +314,23 @@ func (h *Handler) submitLoginMFA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawToken, principal, nextPath, err := h.svc.VerifyMFAChallenge(r.Context(), cookie.Value, r.FormValue("code"), ip, r.UserAgent())
+	step, linking := h.linkAwaitingMFA(r, cookie.Value)
+	rawToken, principal, nextPath, err := h.svc.verifyMFAChallenge(r.Context(), cookie.Value, r.FormValue("code"), ip, r.UserAgent(), step)
 	if !errors.Is(err, ErrInvalidMFACode) {
 		// Only wrong codes count against the account. Release, not Reset: the
 		// owner logging in must not hand a guesser a fresh quota.
 		h.mfaAccountLimiter.Release(accountKey)
 	}
 	if err != nil {
+		if googleRejectReason(err) != "" {
+			// The account changed between the password and the code.
+			h.svc.auditGoogleRejection(r.Context(), userID, err, ip)
+			h.clearMFACookie(w)
+			h.clearGoogleCookie(w, h.googleLinkCookie())
+			status, msg := loginErrorResponse(err, "")
+			web.Render(w, r, status, h.loginPage("", "", msg, ""))
+			return
+		}
 		switch {
 		case errors.Is(err, ErrMFAChallengeFailed):
 			h.clearMFACookie(w)
@@ -295,8 +348,10 @@ func (h *Handler) submitLoginMFA(w http.ResponseWriter, r *http.Request) {
 
 	h.mfaLimiter.Reset(limitKey)
 	h.clearMFACookie(w)
-	h.setSessionCookie(w, rawToken)
-	redirectAfterLogin(w, r, principal, sanitizeNextPath(nextPath))
+	if linking {
+		h.clearGoogleCookie(w, h.googleLinkCookie())
+	}
+	h.finishLogin(w, r, LoginOutcome{SessionToken: rawToken, Principal: principal}, sanitizeNextPath(nextPath))
 }
 
 func redirectAfterLogin(w http.ResponseWriter, r *http.Request, principal *web.Principal, nextPath string) {
@@ -366,10 +421,11 @@ func sanitizeNextPath(raw string) string {
 	}
 	pathOnly, _, _ := strings.Cut(s, "?")
 	switch pathOnly {
-	case "/login", "/login/mfa", "/logout", "/register":
+	case "/login", "/logout", "/register":
 		return ""
 	}
-	if strings.HasPrefix(pathOnly, "/api/") ||
+	if strings.HasPrefix(pathOnly, "/login/") ||
+		strings.HasPrefix(pathOnly, "/api/") ||
 		strings.HasSuffix(pathOnly, "/download") ||
 		strings.HasSuffix(pathOnly, "/view") ||
 		strings.HasSuffix(pathOnly, "/export") {
@@ -399,6 +455,9 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		Secure:   h.isProd,
 	})
 	h.clearMFACookie(w)
+	if h.google != nil {
+		h.clearGoogleCookie(w, h.googleLinkCookie())
+	}
 
 	if revokeFailed {
 		web.Redirect(w, r, "/login?notice=logout_partial")
@@ -459,7 +518,8 @@ func (h *Handler) submitChangePassword(w http.ResponseWriter, r *http.Request) {
 		web.Redirect(w, r, "/dashboard")
 		return
 	}
-	web.Render(w, r, http.StatusOK, ChangePasswordPage(false, "", "Kata sandi berhasil diperbarui. Sesi lama pada semua perangkat telah dicabut dan sesi Anda diperbarui."))
+	msg := "Kata sandi berhasil diperbarui. Sesi lama pada semua perangkat telah dicabut dan sesi Anda diperbarui."
+	web.Render(w, r, http.StatusOK, ChangePasswordPage(false, "", msg+h.googleStillLinkedNote(r, p.UserID)))
 }
 
 func (h *Handler) renderMFASettings(w http.ResponseWriter, r *http.Request, status int, userID int64, setup *MFASetupData, recoveryCodes []string, errMsg, successMsg string) {

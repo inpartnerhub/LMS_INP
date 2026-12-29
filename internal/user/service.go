@@ -41,6 +41,8 @@ type UserItem struct {
 	AvatarStorageKey   string
 	MustChangePassword bool
 	MFAEnabled         bool
+	GoogleLinked       bool
+	GoogleEnabled      bool // server setting, not a property of the account
 	Roles              []string
 	CreatedAt          time.Time
 }
@@ -83,6 +85,13 @@ type Service struct {
 	pool    *pgxpool.Pool
 	roleSvc *role.Service
 	store   *storage.LocalStore
+	// googleEnabled tells the profile page to offer Google sign-in.
+	googleEnabled bool
+}
+
+// SetGoogleEnabled records whether Google sign-in is configured on this server.
+func (s *Service) SetGoogleEnabled(enabled bool) {
+	s.googleEnabled = enabled
 }
 
 // NewService constructs a user Service.
@@ -175,6 +184,7 @@ func (s *Service) GetByID(ctx context.Context, id int64) (UserItem, error) {
 		SELECT u.id, u.email, u.full_name, u.category, u.status, u.organization_name, u.phone,
 		       COALESCE(u.avatar_storage_key, ''), u.must_change_password,
 		       COALESCE((SELECT m.enabled FROM user_mfa m WHERE m.user_id = u.id), FALSE),
+		       EXISTS (SELECT 1 FROM user_identities ui WHERE ui.user_id = u.id AND ui.provider = 'google'),
 		       u.created_at
 		FROM users u
 		WHERE u.id = $1
@@ -182,7 +192,7 @@ func (s *Service) GetByID(ctx context.Context, id int64) (UserItem, error) {
 	var u UserItem
 	err := s.pool.QueryRow(ctx, q, id).Scan(
 		&u.ID, &u.Email, &u.FullName, &u.Category, &u.Status,
-		&u.OrganizationName, &u.Phone, &u.AvatarStorageKey, &u.MustChangePassword, &u.MFAEnabled, &u.CreatedAt,
+		&u.OrganizationName, &u.Phone, &u.AvatarStorageKey, &u.MustChangePassword, &u.MFAEnabled, &u.GoogleLinked, &u.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UserItem{}, ErrUserNotFound
@@ -196,6 +206,7 @@ func (s *Service) GetByID(ctx context.Context, id int64) (UserItem, error) {
 		return UserItem{}, err
 	}
 	u.Roles = rolesMap[u.ID]
+	u.GoogleEnabled = s.googleEnabled
 	return u, nil
 }
 
@@ -537,6 +548,12 @@ func (s *Service) ResetPasswordByAdmin(ctx context.Context, actorID int64, actor
 		if _, err := tx.Exec(ctx, `DELETE FROM mfa_challenges WHERE user_id = $1`, targetID); err != nil {
 			return fmt.Errorf("delete mfa challenges: %w", err)
 		}
+		// Whoever took over the account may have linked their own Google
+		// account; a reset must close that door too.
+		unlinked, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, targetID)
+		if err != nil {
+			return fmt.Errorf("delete user identities: %w", err)
+		}
 
 		if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, targetID); err != nil {
 			return fmt.Errorf("revoke user sessions: %w", err)
@@ -547,6 +564,7 @@ func (s *Service) ResetPasswordByAdmin(ctx context.Context, actorID int64, actor
 			Action:      "user.password_reset_by_admin",
 			EntityType:  "user",
 			EntityID:    &targetID,
+			Metadata:    map[string]any{"google_unlinked": unlinked.RowsAffected() > 0},
 			IPAddress:   ip,
 		})
 	})

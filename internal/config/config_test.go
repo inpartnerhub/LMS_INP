@@ -473,3 +473,15 @@ func TestMFAEncryptionKeyValidation(t *testing.T) {
 		t.Fatal("expected error for invalid MFA_ENCRYPTION_KEY")
 	}
 }
+
+func TestLoadFromEnv_GoogleSignIn(t *testing.T) {
+	for _, tc := range []struct {
+		id, secret string
+		ok         bool
+	}{{"", "", true}, {"id", "secret", true}, {"id", "", false}, {" ", "secret", false}} {
+		env := map[string]string{"DATABASE_URL": "postgres://x/y", "GOOGLE_CLIENT_ID": tc.id, "GOOGLE_CLIENT_SECRET": tc.secret}
+		if _, err := LoadFromEnv(func(k string) string { return env[k] }); (err == nil) != tc.ok {
+			t.Errorf("id=%q secret=%q: err = %v", tc.id, tc.secret, err)
+		}
+	}
+}

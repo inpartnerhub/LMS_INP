@@ -185,16 +185,22 @@ Dokumen ini mencatat seluruh keputusan arsitektur dan aturan bisnis yang telah d
 
 ## ADR-013: Evaluasi & Roadmap Autentikasi Lanjutan (MFA TOTP, SSO OIDC, Reset Password, Passkey) (#19)
 
-- **Status:** Disetujui (Tahap 1 TOTP MFA Diimplementasikan — Desember 2026)
+- **Status:** Disetujui (Tahap 1 TOTP MFA dan Tahap 2 login Google Diimplementasikan — Desember 2026)
 - **Konteks:** Sistem membutuhkan jalur autentikasi lanjutan yang selaras dengan arsitektur *modular monolith* INPARTNER LMS (session PostgreSQL, cookie `__Host-`, RBAC backend 4 role, `must_change_password`, tanpa SMTP pada MVP sesuai ADR-005, rantai audit `audit_logs`, dan ketergantungan minimal bebas CVE via `govulncheck`).
 - **Hasil Evaluasi Library & Pendekatan:**
   1. **MFA TOTP + Kode Pemulihan (Dipilih & Diimplementasikan — Tahap 1):**
      - **Library:** `github.com/pquerna/otp` (`v1.5.0`) untuk RFC 6238 TOTP (`SHA-1`, `6` digit, `30s`) + `github.com/skip2/go-qrcode` (sudah tersedia di `go.mod`) untuk kode QR `data:image/png;base64,...` (diizinkan oleh CSP `img-src 'self' data:`). Terverifikasi bersih oleh `govulncheck`.
      - **Desain Keamanan:** Migration `00014_user_mfa.sql` menambahkan `user_mfa`, `user_mfa_recovery_codes`, dan `mfa_challenges`. Secret TOTP dienkripsi AES-256-GCM menggunakan `MFA_ENCRYPTION_KEY` (32 byte hex/base64, opsional pada `.env`: fitur enrollment dinonaktifkan aman bila belum dikonfigurasi, dan wajib gagal tertutup / fail-closed bila akun sudah MFA-aktif tetapi kunci server hilang). Proteksi *replay* `last_used_step`, 8 kode pemulihan sekali pakai di-hash SHA-256 berdomain per `user_id`, token challenge 5 menit (`__Host-inpartner_session_mfa` di production), rate limiter `5/5m` per IP+user ditambah batas 10 kode salah per jam per akun dari IP mana pun, pencabutan sesi perangkat lain saat aktivasi/penonaktifan, serta audit lengkap (`auth.mfa_challenge_created`, `auth.mfa_enabled`, `auth.mfa_failed`, `auth.mfa_recovery_regenerated`, `auth.mfa_disabled`). Pengguna yang kehilangan autentikator dan semua kode pemulihan dibantu admin lewat halaman Ubah Pengguna (`user.mfa_reset_by_admin`: wajib kata sandi admin, tidak bisa untuk akun sendiri, dan akun Super Admin hanya oleh Super Admin lain), jadi sediakan minimal dua Super Admin.
      - **Alasan:** Sepenuhnya offline/self-hosted (tidak bergantung layanan SMS atau SMTP/eksternal), mudah diaktifkan opsional per akun melalui `/profile/mfa`, dan kompatibel langsung dengan cookie session PostgreSQL dan alur wajib ganti sandi (`must_change_password`).
-  2. **Enterprise SSO / OAuth 2.0 & OIDC (Roadmap Tahap 2):**
-     - **Library rekomendasi:** `github.com/coreos/go-oidc/v3` + `golang.org/x/oauth2`.
-     - **Integrasi:** Tabel `user_identities (provider, subject, user_id)` memetakan akun IdP perusahaan ke tabel `users` dan `sessions` yang ada, dengan PKCE + `state` + `nonce` terikat session cookie dan kebijakan *account linking* ketat (tidak melakukan auto-link berbasis email belum terverifikasi untuk akun berhak istimewa seperti `super_admin`).
+  2. **Login Google / OIDC (Dipilih & Diimplementasikan — Tahap 2, #83):**
+     - **Library:** `github.com/coreos/go-oidc/v3` + `golang.org/x/oauth2`. Alamat endpoint Google ditulis tetap (tanpa *discovery*) supaya gangguan di Google tidak pernah menghalangi aplikasi start.
+     - **Data:** Migration `00015_user_identities.sql`. Akun dikenali hanya dari `sub`; email Google disimpan untuk ditampilkan saja. LMS tidak memverifikasi kepemilikan email, jadi email yang sama tidak pernah membuat akun terhubung otomatis.
+     - **Menghubungkan:** butuh kata sandi LMS sekali, ditambah kode MFA bila aktif (hubungan baru disimpan dalam transaksi yang sama dengan verifikasi kode). Ditolak untuk `super_admin`/`learning_admin`, akun nonaktif, dan akun dengan kata sandi sementara. Batas percobaannya sama dengan login biasa.
+     - **Setiap login:** status dan peran diperiksa ulang, dan memberi peran admin otomatis memutus akun Google serta mengakhiri semua sesi pengguna itu. MFA tetap diminta. Pilihan akun Google selalu ditampilkan (`prompt=select_account`).
+     - **Alur:** PKCE S256, `state`, dan `nonce` disimpan di cookie `HttpOnly` terenkripsi AES-256-GCM (kunci diturunkan dari client secret), berlaku 10 menit dan sekali pakai. Hubungan yang menunggu kode MFA terikat pada satu challenge, sehingga sisa cookie di komputer bersama tidak bisa menempel ke akun orang berikutnya.
+     - **Memutus:** dari `/profile/google` dengan kata sandi (sesi perangkat lain dicabut), atau otomatis saat admin mereset kata sandi. Mengganti kata sandi sendiri tidak memutusnya, tetapi halaman itu menyebutkan akun Google yang masih terhubung.
+     - **Audit:** `auth.google_linked`, `auth.google_unlinked`, `auth.google_rejected`, dan `auth.login` dengan `method=google`.
+     - **Belum termasuk:** pendaftaran akun baru lewat Google (perlu keputusan karena `users.password_hash` wajib terisi).
   3. **Reset Password Mandiri Berbasis Email (Roadmap Tahap 2 — Bergantung ADR-005 SMTP):**
      - Menunggu keputusan pengaktifan SMTP transaksional (saat ini dinonaktifkan sesuai ADR-005). Bila SMTP diaktifkan, gunakan token SHA-256 acak TTL 15 menit pada tabel `password_reset_tokens`, validasi rate limit IP+email, serta rotasi session penuh seperti `ChangePasswordAndRotate`.
   4. **Passkey / WebAuthn (Roadmap Tahap 3):**
