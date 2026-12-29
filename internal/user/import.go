@@ -83,6 +83,11 @@ func (s *Service) ImportInternal(ctx context.Context, actorID int64, raw []byte,
 			problems = append(problems, fmt.Sprintf("Baris %d: email %s sudah terdaftar", r.line, r.in.Email))
 		}
 	}
+	if len(problems) == len(rows) {
+		// Most likely the same file sent twice: the first upload did create the
+		// accounts, but the page with their passwords may never have been seen.
+		problems = append([]string{"Semua email di berkas ini sudah terdaftar. Kalau berkas ini baru saja diimpor, akunnya sudah ada: jangan unggah lagi, buat kata sandi sementara baru dari halaman edit tiap pengguna"}, problems...)
+	}
 	if len(problems) > 0 {
 		return nil, &ImportError{Problems: problems}
 	}

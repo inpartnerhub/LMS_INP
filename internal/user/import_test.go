@@ -143,9 +143,16 @@ func TestImportInternalUsers(t *testing.T) {
 		t.Errorf("account = %s %s mustChange=%v roles=%s", category, status, mustChange, roles)
 	}
 
+	// The same file again, as after a double click: say that the accounts exist.
+	rec = upload(web.RoleLearningAdmin, "nama,email\n"+row("a")+row("b"))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "akunnya sudah ada") || count() != 2 {
+		t.Errorf("same file again = %d with %d accounts, want 422, a hint and still 2", rec.Code, count())
+	}
+
 	// One known address: nothing from the file is created.
 	rec = upload(web.RoleSuperAdmin, "nama,email\n"+row("c")+strings.ToUpper(row("a")))
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Baris 3: email") || count() != 2 {
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Baris 3: email") ||
+		strings.Contains(rec.Body.String(), "akunnya sudah ada") || count() != 2 {
 		t.Errorf("file with a known address = %d with %d accounts, want 422 and still 2", rec.Code, count())
 	}
 }
