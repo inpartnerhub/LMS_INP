@@ -127,6 +127,28 @@ type verifiedLoginUser struct {
 	category           string
 	status             string
 	mustChangePassword bool
+	// passwordHash is the hash the password was checked against; empty when the
+	// sign-in did not use a password.
+	passwordHash string
+}
+
+// recheck runs inside the transaction that completes a sign-in. The account
+// was read before that transaction, which may have waited for another change
+// to the same account, so the account is locked and compared again here.
+func (u verifiedLoginUser) recheck(ctx context.Context, tx pgx.Tx) error {
+	var status, passwordHash string
+	if err := tx.QueryRow(ctx, `SELECT status, password_hash FROM users WHERE id = $1 FOR SHARE`, u.userID).Scan(&status, &passwordHash); err != nil {
+		return fmt.Errorf("recheck login user: %w", err)
+	}
+	switch {
+	case u.passwordHash != "" && passwordHash != u.passwordHash:
+		return ErrInvalidCredentials
+	case status == "suspended":
+		return ErrAccountSuspended
+	case status != "active":
+		return ErrAccountInactive
+	}
+	return nil
 }
 
 // Authenticate validates email/password, enforces active account status, creates a DB session, and returns the raw cookie token.
@@ -173,6 +195,9 @@ func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, us
 		}
 		expiresAt := time.Now().Add(mfaChallengeTTL)
 		err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+			if err := u.recheck(ctx, tx); err != nil {
+				return err
+			}
 			// A new link waits for the second factor, see verifyMFAChallenge.
 			if !g.link {
 				if err := g.apply(ctx, tx, u.userID, ip); err != nil {
@@ -291,6 +316,7 @@ func (s *Service) verifyLoginCredentials(ctx context.Context, email, password, i
 		category:           category,
 		status:             status,
 		mustChangePassword: mustChangePassword,
+		passwordHash:       passwordHash,
 	}, nil
 }
 
@@ -354,6 +380,9 @@ func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLogin
 	var sessionID int64
 
 	err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := u.recheck(ctx, tx); err != nil {
+			return err
+		}
 		if err := g.apply(ctx, tx, u.userID, ip); err != nil {
 			return err
 		}
@@ -513,10 +542,16 @@ func (s *Service) changePassword(ctx context.Context, userID, currentSessionID i
 		const updateUserQ = `
 			UPDATE users
 			SET password_hash = $1, must_change_password = FALSE, updated_at = NOW()
-			WHERE id = $2
+			WHERE id = $2 AND password_hash = $3 AND status = 'active'
 		`
-		if _, err := tx.Exec(ctx, updateUserQ, newHash, userID); err != nil {
+		// The current password was checked before this transaction: it must
+		// still be the account's password now.
+		tag, err := tx.Exec(ctx, updateUserQ, newHash, userID, storedHash)
+		if err != nil {
 			return fmt.Errorf("update password hash: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrInvalidCredentials
 		}
 
 		revokeQ := `
