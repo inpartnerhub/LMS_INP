@@ -179,12 +179,21 @@ func SecurityHeaders(isProd bool) func(http.Handler) http.Handler {
 			h.Set("Cross-Origin-Opener-Policy", "same-origin")
 			h.Set("Cross-Origin-Resource-Policy", "same-origin")
 			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+			if isNoIndexHeaderPath(r.URL.Path) {
+				h.Set("X-Robots-Tag", "noindex, nofollow, noarchive")
+			}
 			if isProd {
 				h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func isNoIndexHeaderPath(path string) bool {
+	return isCertificateVerifyPath(path) ||
+		strings.HasPrefix(path, "/api/") ||
+		path == "/healthz"
 }
 
 func isCertificateVerifyPath(path string) bool {
