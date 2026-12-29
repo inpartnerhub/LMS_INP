@@ -93,10 +93,15 @@ func TestCoursePageMeta(t *testing.T) {
 		`<meta name="robots" content="index, follow">`,
 		`<link rel="canonical" href="` + seoBaseURL + `/courses/manajemen-risiko">`,
 		`<meta property="og:image" content="` + templ.EscapeString(image) + `">`,
+		`<meta property="og:image:alt" content="Manajemen Risiko">`,
+		`<meta name="twitter:image:alt" content="Manajemen Risiko">`,
 	} {
 		if !strings.Contains(head, want) {
 			t.Errorf("course page missing %q", want)
 		}
+	}
+	if strings.Contains(head, `property="og:image:width"`) {
+		t.Error("course page with custom thumbnail must not claim default og:image:width")
 	}
 
 	raw, err := json.Marshal(meta.JSONLD[0])
@@ -132,7 +137,7 @@ func TestCoursePageMetaFallbacks(t *testing.T) {
 	if meta.Description != "Isi lengkap." {
 		t.Errorf("without a summary the description = %q", meta.Description)
 	}
-	if head := renderWithMeta(t, ctx, meta, CatalogDetailPage(DetailVM{Course: c})); !strings.Contains(head, `<meta property="og:image" content="`+seoBaseURL+`/static/img/hero-workshop.jpg`) {
+	if head := renderWithMeta(t, ctx, meta, CatalogDetailPage(DetailVM{Course: c})); !strings.Contains(head, `<meta property="og:image" content="`+seoBaseURL+`/static/img/og-default.jpg`) {
 		t.Error("a course without a thumbnail must use the site image")
 	}
 	c.Description = ""

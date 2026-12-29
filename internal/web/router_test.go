@@ -743,7 +743,10 @@ func TestHistoryCacheOffOgAbsoluteAndNoScriptWorkspace(t *testing.T) {
 	for _, want := range []string{
 		`"historyCacheSize":0`,
 		`"refreshOnHistoryMiss":true`,
-		`property="og:image" content="https://lms.inpartner.co.id/static/img/hero-workshop.jpg?v=`,
+		`property="og:image" content="https://lms.inpartner.co.id/static/img/og-default.jpg?v=`,
+		`property="og:title" content="INPARTNER LMS | Dari Ruang Kelas ke Dunia Kerja"`,
+		`property="og:image:width" content="1200"`,
+		`property="og:image:height" content="630"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("landing missing %q", want)

@@ -54,10 +54,11 @@ func coursePageMeta(ctx context.Context, c Course, schedules []CatalogSchedulePr
 		provider["url"] = web.AbsoluteURL(ctx, "/")
 	}
 
-	var image string
+	var image, imageAlt string
 	if c.ThumbnailStorageKey != "" {
 		// The original can be 2 MiB, too large for link previews.
 		image = web.AbsoluteURL(ctx, ThumbnailURL(c.ID, c.ThumbnailStorageKey, 1200))
+		imageAlt = c.Title
 	}
 	if image != "" {
 		course["image"] = image
@@ -81,6 +82,7 @@ func coursePageMeta(ctx context.Context, c Course, schedules []CatalogSchedulePr
 		CanonicalPath: path,
 		Description:   desc,
 		OGImageURL:    image,
+		OGImageAlt:    imageAlt,
 		JSONLD: []any{course, web.BreadcrumbJSONLD(ctx,
 			web.BreadcrumbItem{Name: "Katalog Kursus", Path: "/courses"},
 			web.BreadcrumbItem{Name: c.Title, Path: path},

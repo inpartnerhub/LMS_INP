@@ -239,7 +239,13 @@ func TestPublicPagesAreIndexable(t *testing.T) {
 			fmt.Sprintf(`<meta property="og:url" content="%s%s">`, testBaseURL, path),
 			`<meta property="og:locale" content="id_ID">`,
 			`<meta name="twitter:title" content="`,
-			`<meta name="twitter:image" content="` + testBaseURL + `/static/img/hero-workshop.jpg?v=`,
+			`<meta property="og:image" content="` + testBaseURL + `/static/img/og-default.jpg?v=`,
+			`<meta property="og:image:type" content="image/jpeg">`,
+			`<meta property="og:image:width" content="1200">`,
+			`<meta property="og:image:height" content="630">`,
+			`<meta property="og:image:alt" content="INPARTNER LMS | PT Inpartner Optima Integra">`,
+			`<meta name="twitter:image" content="` + testBaseURL + `/static/img/og-default.jpg?v=`,
+			`<meta name="twitter:image:alt" content="INPARTNER LMS | PT Inpartner Optima Integra">`,
 			jsonLDOpen,
 		} {
 			if !strings.Contains(body, want) {

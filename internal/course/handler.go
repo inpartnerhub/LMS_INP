@@ -338,10 +338,15 @@ func (h *Handler) serveThumbnail(w http.ResponseWriter, r *http.Request) {
 	hdr := w.Header()
 	hdr.Set("ETag", etag)
 	hdr.Set("X-Content-Type-Options", "nosniff")
+	cacheScope := "private"
+	if meta.Status == "published" && meta.Audience == "all" {
+		// Public course thumbnails are also used as link preview images.
+		cacheScope = "public"
+	}
 	if r.URL.Query().Get("v") == thumbnailVersion(meta.StorageKey) {
-		hdr.Set("Cache-Control", "private, max-age=31536000, immutable")
+		hdr.Set("Cache-Control", cacheScope+", max-age=31536000, immutable")
 	} else {
-		hdr.Set("Cache-Control", "private, max-age=3600, must-revalidate")
+		hdr.Set("Cache-Control", cacheScope+", max-age=3600, must-revalidate")
 	}
 	if match := r.Header.Get("If-None-Match"); match == etag || match == "*" {
 		w.WriteHeader(http.StatusNotModified)

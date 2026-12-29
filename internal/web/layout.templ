@@ -127,13 +127,20 @@ templ siteHead(title string, loadLandingJS bool) {
 		<meta property="og:locale" content="id_ID"/>
 		<meta property="og:type" content="website"/>
 		<meta property="og:site_name" content={ BrandingFromContext(ctx).AppName }/>
-		<meta property="og:title" content={ title + " | " + BrandingFromContext(ctx).AppName }/>
+		<meta property="og:title" content={ resolvedOGTitle(ctx, title) }/>
 		<meta property="og:description" content={ resolvedMetaDescription(ctx) }/>
 		<meta property="og:image" content={ resolvedOGImage(ctx) }/>
+		if usesDefaultOGImage(ctx) {
+			<meta property="og:image:type" content={ defaultOGImageType }/>
+			<meta property="og:image:width" content={ defaultOGImageWidth }/>
+			<meta property="og:image:height" content={ defaultOGImageHeight }/>
+		}
+		<meta property="og:image:alt" content={ resolvedOGImageAlt(ctx, title) }/>
 		<meta name="twitter:card" content="summary_large_image"/>
-		<meta name="twitter:title" content={ title + " | " + BrandingFromContext(ctx).AppName }/>
+		<meta name="twitter:title" content={ resolvedOGTitle(ctx, title) }/>
 		<meta name="twitter:description" content={ resolvedMetaDescription(ctx) }/>
 		<meta name="twitter:image" content={ resolvedOGImage(ctx) }/>
+		<meta name="twitter:image:alt" content={ resolvedOGImageAlt(ctx, title) }/>
 		<title>{ title } | { BrandingFromContext(ctx).AppName }</title>
 		@jsonLDScripts()
 		<link rel="icon" type="image/svg+xml" href={ AssetURL("/static/img/logo-mark.svg") }/>
