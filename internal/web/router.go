@@ -147,6 +147,7 @@ type Dependencies struct {
 	DashboardStats  DashboardStatsProvider
 	Branding        BrandingProvider
 	LandingCourses  LandingCourseProvider
+	SitemapCourses  SitemapCourseProvider
 	PublicSchedules PublicScheduleProvider
 	RegisterRoutes  func(r chi.Router)
 	// RegisterAPIRoutes mounts the JSON API in its own group with only
@@ -188,6 +189,12 @@ func NewRouter(deps Dependencies) http.Handler {
 	r.Handle("/static/*", StaticHandler())
 	r.Get("/healthz", handleHealthz(deps.DB, deps.HealthCheck, deps.Version))
 	r.Head("/healthz", handleHealthz(deps.DB, deps.HealthCheck, deps.Version))
+	robotsTxt := handleRobotsTxt(deps.BaseURL)
+	r.Get("/robots.txt", robotsTxt)
+	r.Head("/robots.txt", robotsTxt)
+	sitemapXML := handleSitemapXML(deps.BaseURL, deps.SitemapCourses)
+	r.Get("/sitemap.xml", sitemapXML)
+	r.Head("/sitemap.xml", sitemapXML)
 
 	if deps.RegisterAPIRoutes != nil {
 		r.Group(func(apiRouter chi.Router) {
@@ -235,6 +242,11 @@ func NewRouter(deps Dependencies) http.Handler {
 			}
 			showcase := BuildLandingShowcase(liveCourses, loadErr)
 			schedules, _ := loadPublicSchedules(r, deps.PublicSchedules, 4)
+			r = SetRequestPageMeta(r, PageMeta{
+				CanonicalPath: "/",
+				Description:   "Belajar bersama praktisi " + BrandingFromContext(r.Context()).OrgName + " lewat kursus terstruktur, jadwal pelatihan, asesmen, dan sertifikat digital terverifikasi.",
+				JSONLD:        []any{OrganizationJSONLD(r.Context())},
+			})
 			Render(w, r, http.StatusOK, HomePage(showcase, schedules))
 		})
 		webRouter.Head("/", func(w http.ResponseWriter, r *http.Request) {

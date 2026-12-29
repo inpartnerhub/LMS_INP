@@ -79,6 +79,37 @@ func (s *Service) ListLandingCourses(ctx context.Context, viewer *web.Principal,
 	return s.queryLandingCourses(ctx, includeInternal, viewerID, limit)
 }
 
+// ListPublicSitemapCourses returns published, non-internal course slugs for
+// /sitemap.xml. Internal-only courses are excluded because the file is public.
+func (s *Service) ListPublicSitemapCourses(ctx context.Context) ([]web.SitemapCourse, error) {
+	const q = `
+		SELECT slug, updated_at
+		FROM courses
+		WHERE status = 'published'
+		  AND audience = 'all'
+		ORDER BY updated_at DESC, id DESC
+		LIMIT 5000
+	`
+	rows, err := s.pool.Query(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("list public sitemap courses: %w", err)
+	}
+	defer rows.Close()
+
+	var items []web.SitemapCourse
+	for rows.Next() {
+		var c web.SitemapCourse
+		if err := rows.Scan(&c.Slug, &c.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan public sitemap course: %w", err)
+		}
+		items = append(items, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate public sitemap courses: %w", err)
+	}
+	return items, nil
+}
+
 func cloneLandingCourses(in []web.LandingCourse) []web.LandingCourse {
 	if len(in) == 0 {
 		return nil

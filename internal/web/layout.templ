@@ -112,19 +112,30 @@ templ siteHead(title string, loadLandingJS bool) {
 	<head>
 		<meta charset="utf-8"/>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<meta name="theme-color" content="#0c2949"/>
 		<!-- historyCacheSize 0: HTMX must never snapshot authenticated pages
 		     into sessionStorage (Back after logout on a shared computer
 		     would resurrect them). refreshOnHistoryMiss makes Back ask
 		     the server, which re-checks the session. -->
 		<meta name="htmx-config" content='{"includeIndicatorStyles":false,"historyCacheSize":0,"refreshOnHistoryMiss":true}'/>
-		<meta name="description" content={ "Portal pembelajaran " + BrandingFromContext(ctx).OrgName + ": katalog kursus, jadwal pelatihan, asesmen, dan sertifikat digital yang dapat diverifikasi." }/>
+		<meta name="description" content={ resolvedMetaDescription(ctx) }/>
+		<meta name="robots" content={ robotsDirective(ctx) }/>
+		if isIndexable(ctx) && publicPageURL(ctx) != "" {
+			<link rel="canonical" href={ publicPageURL(ctx) }/>
+			<meta property="og:url" content={ publicPageURL(ctx) }/>
+		}
+		<meta property="og:locale" content="id_ID"/>
 		<meta property="og:type" content="website"/>
 		<meta property="og:site_name" content={ BrandingFromContext(ctx).AppName }/>
 		<meta property="og:title" content={ title + " | " + BrandingFromContext(ctx).AppName }/>
-		<meta property="og:description" content={ "Belajar bersama praktisi " + BrandingFromContext(ctx).OrgName + " lewat kursus terstruktur, studi kasus, dan sertifikat digital." }/>
-		<meta property="og:image" content={ AbsoluteAssetURL(ctx, "/static/img/hero-workshop.jpg") }/>
+		<meta property="og:description" content={ resolvedMetaDescription(ctx) }/>
+		<meta property="og:image" content={ resolvedOGImage(ctx) }/>
 		<meta name="twitter:card" content="summary_large_image"/>
+		<meta name="twitter:title" content={ title + " | " + BrandingFromContext(ctx).AppName }/>
+		<meta name="twitter:description" content={ resolvedMetaDescription(ctx) }/>
+		<meta name="twitter:image" content={ resolvedOGImage(ctx) }/>
 		<title>{ title } | { BrandingFromContext(ctx).AppName }</title>
+		@jsonLDScripts()
 		<link rel="icon" type="image/svg+xml" href={ AssetURL("/static/img/logo-mark.svg") }/>
 		// Same URL as the @font-face rule, or the browser fetches it twice.
 		<link rel="preload" href="/static/fonts/sofia-sans-extra-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/>

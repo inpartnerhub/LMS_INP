@@ -21,10 +21,15 @@ func (s stubPublicSchedules) ListPublicSchedules(context.Context, *Principal, in
 
 func getPublic(t *testing.T, provider PublicScheduleProvider, path string) string {
 	t.Helper()
+	return getPublicStatus(t, provider, path, http.StatusOK)
+}
+
+func getPublicStatus(t *testing.T, provider PublicScheduleProvider, path string, want int) string {
+	t.Helper()
 	rec := httptest.NewRecorder()
 	NewRouter(Dependencies{PublicSchedules: provider}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET %s: status %d", path, rec.Code)
+	if rec.Code != want {
+		t.Fatalf("GET %s: status %d, want %d", path, rec.Code, want)
 	}
 	return rec.Body.String()
 }
@@ -43,6 +48,10 @@ func TestPublicPagesRenderForVisitors(t *testing.T) {
 	if !strings.Contains(getPublic(t, nil, "/gallery"), "bukan dokumentasi kegiatan") {
 		t.Error("gallery must say its photos are illustrations")
 	}
+	head, _, _ := strings.Cut(getPublic(t, nil, "/gallery"), "</head>")
+	if strings.Contains(strings.ToLower(head), "dokumentasi") {
+		t.Error("gallery search snippet must not call its photos documentation")
+	}
 }
 
 func TestSchedulesPageStates(t *testing.T) {
@@ -57,7 +66,8 @@ func TestSchedulesPageStates(t *testing.T) {
 	if !strings.Contains(getPublic(t, stubPublicSchedules{}, "/schedules"), "Belum ada kelas terjadwal") {
 		t.Error("missing empty state")
 	}
-	if !strings.Contains(getPublic(t, stubPublicSchedules{err: errors.New("db down")}, "/schedules"), "Jadwal belum dapat dimuat") {
+	// 503, so that crawlers retry later instead of indexing the error text.
+	if !strings.Contains(getPublicStatus(t, stubPublicSchedules{err: errors.New("db down")}, "/schedules", http.StatusServiceUnavailable), "Jadwal belum dapat dimuat") {
 		t.Error("missing error state")
 	}
 	if strings.Contains(getPublic(t, stubPublicSchedules{}, "/"), "Kelas terdekat") {

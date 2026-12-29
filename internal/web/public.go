@@ -62,15 +62,46 @@ const schedulesLead = "Kelas yang akan datang, diurutkan dari yang paling dekat.
 func registerPublicPages(r chi.Router, schedules PublicScheduleProvider) {
 	r.Get("/schedules", func(w http.ResponseWriter, r *http.Request) {
 		items, failed := loadPublicSchedules(r, schedules, 60)
-		Render(w, r, http.StatusOK, SchedulesPage(items, failed))
+		r = SetRequestPageMeta(r, PageMeta{
+			CanonicalPath: "/schedules",
+			Description:   "Jadwal kelas dan pelatihan mendatang dari " + BrandingFromContext(r.Context()).OrgName + ". Lihat silabus, kuota kursi, dan cara mendaftar.",
+			JSONLD:        []any{BreadcrumbJSONLD(r.Context(), BreadcrumbItem{Name: "Jadwal Kelas", Path: "/schedules"})},
+		})
+		status := http.StatusOK
+		if failed {
+			// Crawlers retry a 503 later instead of indexing the error text.
+			status = http.StatusServiceUnavailable
+		}
+		Render(w, r, status, SchedulesPage(items, failed))
 	})
 	r.Get("/gallery", func(w http.ResponseWriter, r *http.Request) {
+		r = SetRequestPageMeta(r, PageMeta{
+			CanonicalPath: "/gallery",
+			Description:   "Ilustrasi cara belajar bersama " + BrandingFromContext(r.Context()).OrgName + ": diskusi, lokakarya, dan kerja kelompok.",
+			JSONLD:        []any{BreadcrumbJSONLD(r.Context(), BreadcrumbItem{Name: "Galeri", Path: "/gallery"})},
+		})
 		Render(w, r, http.StatusOK, GalleryPage())
 	})
 	r.Get("/about", func(w http.ResponseWriter, r *http.Request) {
+		r = SetRequestPageMeta(r, PageMeta{
+			CanonicalPath: "/about",
+			Description:   "Mengenal " + BrandingFromContext(r.Context()).OrgName + ", pendekatan pelatihan praktis, dan tim instruktur kami.",
+			JSONLD: []any{
+				OrganizationJSONLD(r.Context()),
+				BreadcrumbJSONLD(r.Context(), BreadcrumbItem{Name: "Tentang", Path: "/about"}),
+			},
+		})
 		Render(w, r, http.StatusOK, AboutPage())
 	})
 	r.Get("/contact", func(w http.ResponseWriter, r *http.Request) {
+		r = SetRequestPageMeta(r, PageMeta{
+			CanonicalPath: "/contact",
+			Description:   "Hubungi " + BrandingFromContext(r.Context()).OrgName + " untuk konsultasi pelatihan, jadwal kelas, dan informasi pendaftaran peserta.",
+			JSONLD: []any{
+				OrganizationJSONLD(r.Context()),
+				BreadcrumbJSONLD(r.Context(), BreadcrumbItem{Name: "Kontak", Path: "/contact"}),
+			},
+		})
 		Render(w, r, http.StatusOK, ContactPage())
 	})
 }
