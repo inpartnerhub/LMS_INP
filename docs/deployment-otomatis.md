@@ -40,14 +40,16 @@ systemctl disable --now inpartner-lms-autodeploy.timer     # jeda
 systemctl enable --now inpartner-lms-autodeploy.timer      # nyalakan lagi
 ```
 
-Kalau `inpartner-lms.service` sengaja dihentikan, deploy menunggu sampai service itu dinyalakan lagi. Isi `ALERT_WEBHOOK_URL` di `backup.env` supaya kegagalan dikirim sebagai pemberitahuan.
+Kalau `inpartner-lms.service` sengaja dihentikan, deploy menunggu sampai service itu dinyalakan lagi. Deploy juga menunggu selama backup atau tugas operasi lain masih berjalan, lalu mencoba lagi sendiri. Kalau beberapa pull request digabung berdekatan, CI menyelesaikan build yang sedang berjalan dulu; build terbaru berikutnya memuat semua perubahan. Isi `ALERT_WEBHOOK_URL` di `backup.env` supaya kegagalan dikirim sebagai pemberitahuan.
 
 ## Kalau deploy gagal
 
 | Isi `status` | Keadaan | Tindakan |
 |---|---|---|
+| `WAITING` | Backup atau tugas operasi lain masih berjalan, aplikasi tidak disentuh | Tidak perlu apa-apa; dicoba lagi tiap menit. Kalau berjam-jam, periksa `systemctl status inpartner-lms-backup` |
 | `FAILED before deploying` | Aplikasi tidak disentuh | Dicoba lagi tiap 10 menit; baca alasannya di `status` |
-| `FAILED to deploy` | Migrasi gagal, rilis lama masih terpasang | Pastikan aplikasi jalan, lalu perbaiki lewat PR baru |
+| `FAILED to deploy` | Pemasangan gagal, rilis lama masih terpasang | Pastikan aplikasi jalan, lalu perbaiki lewat PR baru |
+| `APP IS STOPPED` | Biasanya migrasi berhenti di tengah; aplikasi sengaja tetap mati | Perbaiki lewat PR baru: build berikutnya dipasang sendiri dan menyalakan aplikasi. Jangan menyalakan rilis lama pada database yang baru setengah dimigrasi |
 | `FAILED: ... was put back` | Versi baru tidak sehat, versi lama sudah dikembalikan | Perbaiki lewat PR baru |
 | `NEEDS A PERSON` | Versi baru tidak sehat dan skema database sudah berubah | Perbaiki lewat PR baru, atau ikuti rollback skema di `deployment.md` §8 |
 

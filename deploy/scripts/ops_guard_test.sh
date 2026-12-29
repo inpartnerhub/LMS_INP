@@ -1115,6 +1115,7 @@ sleep 1
 run_case "${DEPLOY_ENV[@]}" FAKE_HEALTH_VERSION=v4.0.0 FAKE_ARTIFACT_VERSION=v4.0.0 INPARTNER_OPS_LOCK_WAIT=2 -- \
   bash "${SCRIPT_DIR}/deploy-release.sh" v4.0.0 "${TMP}/artifact"
 check_rc_nonzero "deploy refused while ops lock held"
+if [[ "${RC}" -eq 75 ]]; then ok "a busy ops lock has its own exit code"; else not_ok "a busy ops lock has its own exit code (rc=${RC})"; fi
 check_contains "lock message" "${OUT}" 'another ops process holds'
 kill "${LOCK_PID}" 2>/dev/null || true
 wait "${LOCK_PID}" 2>/dev/null || true

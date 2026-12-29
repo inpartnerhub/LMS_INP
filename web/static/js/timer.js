@@ -11,6 +11,11 @@
   // (the server replaces the whole draft set per save).
   var revision = 0;
   var savedRevision = 0;
+  // The server refused the last save (session ended, or an old token).
+  var refused = false;
+  // Newest revision known to be saved before a beacon went out, or null. The
+  // outcome of a beacon is never known, so it is checked when the page is back.
+  var beforeBeacon = null;
   var inFlight = false;
   var inFlightRevision = 0;
   var abortInFlight = null;
@@ -65,6 +70,7 @@
           var field = form.querySelector('input[name="csrf_token"]');
           if (fresh && field && fresh.getAttribute("value") !== field.value) {
             field.value = fresh.getAttribute("value");
+            refused = false;
             autosave();
             return;
           }
@@ -110,8 +116,10 @@
         inFlight = false;
         abortInFlight = null;
         if (res.redirected || res.status === 401 || res.status === 403) {
+          refused = true;
           recoverSession();
         } else if (res.ok) {
+          refused = false;
           if (inFlightRevision > savedRevision) {
             savedRevision = inFlightRevision;
           }
@@ -160,8 +168,10 @@
   // (mobile tab kill, navigation): sendBeacon survives unload. If a
   // save is in flight with an older revision, abort it first so it
   // cannot land after the beacon and overwrite the newer answers.
+  // After a refused save a beacon would be refused too: the answers stay
+  // unsaved here, so the retry and the leave warning keep working.
   function flushAutosave() {
-    if (!form || submitting || !isDirty()) return;
+    if (!form || submitting || refused || !isDirty()) return;
     var url = form.getAttribute("data-autosave-url");
     if (!url) return;
     if (inFlight && inFlightRevision >= revision) return;
@@ -176,6 +186,7 @@
       // keepalive fetch usually survives unload, but only a queued
       // beacon counts as saved: on visibility-hidden the page may come
       // back, and a failed fetch must still retry.
+      var sentRevision = revision;
       fetch(url, {
         method: "POST",
         body: new FormData(form),
@@ -184,12 +195,27 @@
         headers: { "X-Requested-With": "fetch" }
       })
         .then(function (res) {
-          if (res.ok) savedRevision = revision;
+          if (res.ok && !res.redirected && sentRevision > savedRevision) {
+            savedRevision = sentRevision;
+          }
         })
         .catch(function () {});
       return;
     }
-    if (sent) savedRevision = revision;
+    if (sent) {
+      if (beforeBeacon === null) beforeBeacon = savedRevision;
+      savedRevision = revision;
+    }
+  }
+
+  // The page is in view again, for example after logging in in another tab:
+  // save again whatever only a beacon carried, and do not wait for a timer.
+  function resumeAutosave() {
+    if (beforeBeacon !== null) {
+      savedRevision = beforeBeacon;
+      beforeBeacon = null;
+    }
+    autosave();
   }
 
   if (form) {
@@ -224,6 +250,7 @@
     }
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "hidden") flushAutosave();
+      else resumeAutosave();
     });
     window.addEventListener("pagehide", flushAutosave);
     window.addEventListener("beforeunload", function (ev) {

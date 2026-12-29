@@ -12,15 +12,28 @@ import (
 )
 
 // quizDoneSQL reports, over the grouped attempts aa of one enrollment, that
-// assessment a of course c needs no further attempt: it is passed, and when
-// the course also asks for a minimum average, the best score reaches it.
-// Below that minimum a retake stays open, or the learner could never raise
-// the average.
-const quizDoneSQL = `
+// assessment a of course c needs no further attempt. It must be passed. When
+// the course also asks for a minimum average, one of these must hold too: the
+// best score reaches it, the average over all required quizzes does, or the
+// course is completed. Otherwise a retake stays open, or the learner could
+// never raise the average. A required quiz without a result counts as 0 here,
+// so a quiz never closes on an average that a later quiz can still pull down.
+//
+// enrollmentID is the SQL expression that names the enrollment.
+func quizDoneSQL(enrollmentID string) string {
+	return `
 	(COALESCE(BOOL_OR(aa.passed) FILTER (WHERE aa.status = 'submitted'), FALSE)
 	 AND (NOT (c.require_assessments AND a.is_required)
 	      OR c.min_assessment_score IS NULL
-	      OR COALESCE(MAX(aa.percentage) FILTER (WHERE aa.status = 'submitted'), 0) >= c.min_assessment_score))`
+	      OR COALESCE(MAX(aa.percentage) FILTER (WHERE aa.status = 'submitted'), 0) >= c.min_assessment_score
+	      OR EXISTS (SELECT 1 FROM enrollments done_e
+	                 WHERE done_e.id = ` + enrollmentID + ` AND done_e.status = 'completed')
+	      OR (SELECT AVG(COALESCE((SELECT MAX(best.percentage) FROM assessment_attempts best
+	                               WHERE best.assessment_id = req.id AND best.enrollment_id = ` + enrollmentID + `
+	                                 AND best.status = 'submitted'), 0))
+	          FROM assessments req
+	          WHERE req.course_id = a.course_id AND req.is_required AND req.is_published) >= c.min_assessment_score))`
+}
 
 // attemptQuota is where one enrollment stands on one assessment.
 type attemptQuota struct {
@@ -51,12 +64,12 @@ func (q attemptQuota) answerKeyVisible() bool {
 }
 
 func loadAttemptQuota(ctx context.Context, q prereqQuerier, assessmentID, enrollmentID int64) (attemptQuota, error) {
-	const sql = `
+	sql := `
 		SELECT a.max_attempts + (SELECT COUNT(*) FROM assessment_extra_attempts x
 		                         WHERE x.assessment_id = a.id AND x.enrollment_id = $2)::int,
 		       COUNT(aa.id)::int,
 		       COALESCE(BOOL_OR(aa.passed) FILTER (WHERE aa.status = 'submitted'), FALSE),
-		       ` + quizDoneSQL + `,
+		       ` + quizDoneSQL("$2") + `,
 		       COALESCE(BOOL_OR(aa.status = 'in_progress'), FALSE)
 		FROM assessments a
 		JOIN courses c ON c.id = a.course_id

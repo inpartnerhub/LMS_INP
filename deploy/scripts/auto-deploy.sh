@@ -15,7 +15,8 @@ set -euo pipefail
 # - Builds are numbered. A lower number is ignored, so an older signed build
 #   cannot be put back.
 # - Each build is deployed at most once. After a failure it waits for the
-#   next build, or for a person (see docs/deployment-otomatis.md).
+#   next build, or for a person (see docs/deployment-otomatis.md). A backup or
+#   another ops task that is still running is not a failure: it tries again.
 # - A database dump is taken first. Uploaded files are not touched by a
 #   deploy, so they are not part of that dump.
 # - If the new build is unhealthy the previous one is put back, unless the
@@ -57,6 +58,7 @@ status() {
 alert() {
   "${SCRIPT_DIR}/alert.sh" --env-file "${BACKUP_ENV}" --event auto_deploy_failed --unit "${SERVICE_NAME}" || true
 }
+app_property() { systemctl show -p "$1" --value "${SERVICE_NAME}"; }
 current_version() { basename "$(readlink "${APP_ROOT}/current" 2>/dev/null || echo none)"; }
 
 # Nothing on the live app has changed yet: say so and try again later.
@@ -127,10 +129,27 @@ attempted="$(cat "${STATE}/attempted" 2>/dev/null || echo 0)"
 [[ "${number}" -gt "${attempted}" ]] || exit 0
 VERSION="${remote}"
 
-# Stopped by hand means maintenance: a deploy would start the app again.
-if [[ "$(systemctl show -p ActiveState --value "${SERVICE_NAME}")" == "inactive" ]]; then
-  say "${SERVICE_NAME} is stopped; ${VERSION} waits until it is started."
-  exit 0
+# Stopped by hand means maintenance: a deploy would start the app again. Only
+# the very stop that a failed deploy left behind (same time, see below) may be
+# ended by a newer build, because that build is the way to repair it.
+if [[ "$(app_property ActiveState)" == "inactive" ]]; then
+  left_stopped="$(cat "${STATE}/left-stopped" 2>/dev/null || true)"
+  if [[ -z "${left_stopped}" || "$(app_property InactiveEnterTimestampMonotonic)" != "${left_stopped}" ]]; then
+    say "${SERVICE_NAME} is stopped; ${VERSION} waits until it is started."
+    exit 0
+  fi
+  say "${SERVICE_NAME} was left stopped by a failed deploy; ${VERSION} may repair it."
+fi
+
+# Asked before the download, so waiting for a long backup costs nothing.
+ops_lock="${APP_ROOT}/.ops.lock"
+if [[ -e "${ops_lock}" ]]; then
+  lock_rc=0
+  flock -n -E 75 "${ops_lock}" true || lock_rc=$?
+  if [[ "${lock_rc}" == "75" ]]; then
+    status "WAITING: ${VERSION} is installed when the running backup or other ops task is done (running: $(current_version))."
+    exit 0
+  fi
 fi
 
 say "New build ${VERSION} (running: $(current_version))."
@@ -173,18 +192,37 @@ previous="$(current_version)"
 printf '%s\n' "${number}" > "${STATE}/attempted"
 rm -f "${STATE}/not-before"
 
-if ! "${SCRIPT_DIR}/deploy-release.sh" "${VERSION}" "${work}/files" --skip-backup; then
+deploy_rc=0
+"${SCRIPT_DIR}/deploy-release.sh" "${VERSION}" "${work}/files" --skip-backup || deploy_rc=$?
+if [[ "${deploy_rc}" == "75" ]]; then
+  # The other task started after the check above. Nothing was changed.
+  printf '%s\n' "${attempted}" > "${STATE}/attempted"
+  rm -rf "${work}" "${dump}"
+  status "WAITING: ${VERSION} is installed when the running backup or other ops task is done (running: $(current_version))."
+  exit 0
+fi
+if [[ "${deploy_rc}" != "0" ]]; then
   rm -rf "${work}"
   if [[ "$(current_version)" != "${VERSION}" ]]; then
     status "FAILED to deploy ${VERSION}; ${previous} is still the installed release. Check that the app is running. Database dump: ${dump}"
-  elif "${SCRIPT_DIR}/rollback.sh" "${previous}"; then
+  elif INPARTNER_OPS_LOCK_WAIT=600 "${SCRIPT_DIR}/rollback.sh" "${previous}"; then
     status "FAILED: ${VERSION} was unhealthy, ${previous} was put back and is healthy."
   else
     status "NEEDS A PERSON: ${VERSION} is unhealthy and ${previous} could not be put back. Database dump: ${dump}"
   fi
+  # A migration that stops halfway keeps the app stopped. Remember this stop,
+  # so the next build is not mistaken for one that arrives during maintenance.
+  if [[ "$(app_property ActiveState)" == "inactive" ]]; then
+    stopped_at="$(app_property InactiveEnterTimestampMonotonic)"
+    if [[ "${stopped_at}" =~ ^[1-9][0-9]*$ ]]; then
+      printf '%s\n' "${stopped_at}" > "${STATE}/left-stopped"
+    fi
+    status "APP IS STOPPED: ${VERSION} failed and ${SERVICE_NAME} is not running. The next build is installed by itself; do not start the old release on a half-migrated database. Database dump: ${dump}"
+  fi
   alert
   exit 1
 fi
+rm -f "${STATE}/left-stopped"
 
 # Same rule as roles.sql: the audit log stays append-only for the app, also
 # when a migration recreated the table.

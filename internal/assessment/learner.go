@@ -15,7 +15,7 @@ import (
 
 // ListLearnerAssessments implements enrollment.AssessmentReader for the learning player sidebar.
 func (s *Service) ListLearnerAssessments(ctx context.Context, enrollmentID, courseID int64) ([]enrollment.CourseAssessmentItem, error) {
-	const q = `
+	q := `
 		SELECT a.id, a.module_id, a.title, a.is_required, a.time_limit_minutes,
 		       a.max_attempts + (SELECT COUNT(*) FROM assessment_extra_attempts x
 		                         WHERE x.assessment_id = a.id AND x.enrollment_id = $1)::int,
@@ -24,7 +24,7 @@ func (s *Service) ListLearnerAssessments(ctx context.Context, enrollmentID, cour
 		       MAX(aa.percentage) FILTER (WHERE aa.status = 'submitted')::float8 AS best_pct,
 		       BOOL_OR(COALESCE(aa.passed, FALSE)) FILTER (WHERE aa.status = 'submitted') AS has_passed,
 		       COALESCE(MAX(aa.id) FILTER (WHERE aa.status = 'in_progress' AND aa.expires_at > NOW()), 0)::bigint AS in_progress_id,
-		       ` + quizDoneSQL + `
+		       ` + quizDoneSQL("$1") + `
 		FROM assessments a
 		JOIN courses c ON c.id = a.course_id
 		LEFT JOIN assessment_attempts aa ON aa.assessment_id = a.id AND aa.enrollment_id = $1

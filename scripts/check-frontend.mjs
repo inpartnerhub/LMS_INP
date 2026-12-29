@@ -262,6 +262,16 @@ function storage(initial = {}) {
   for (const fn of windowListeners["pagehide"] || []) fn();
   check("pagehide beacon flushes newest answers",
     beacons.length === 1 && beacons[0].data.answers === "v3");
+
+  // Nobody knows whether the beacon arrived: back in view, save once more.
+  doc.visibilityState = "visible";
+  doc.dispatch("visibilitychange");
+  check("answers sent by beacon are saved again when the page is back",
+    fetches.length === 3 && fetches[2].opts.body.answers === "v3");
+  fetches[2].resolve({ ok: true });
+  await tick(); await tick();
+  doc.dispatch("visibilitychange");
+  check("nothing is sent again once that save is confirmed", fetches.length === 3);
 }
 
 // ---------- timer.js after the session ended ----------
@@ -279,8 +289,10 @@ function storage(initial = {}) {
   doc.querySelector = (sel) => (sel === "[data-attempt-form]" ? form : null);
   const timers = [];
   const calls = [];
+  const beacons = [];
   const sandbox = {
     document: doc, console, URL,
+    navigator: { sendBeacon: (url) => { beacons.push(url); return true; } },
     FormData: class { constructor() { this.token = token.value; } },
     fetch: (url, opts) => new Promise((resolve, reject) => calls.push({ url, opts, resolve, reject })),
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
@@ -309,8 +321,17 @@ function storage(initial = {}) {
     status.textContent.includes("Sesi Anda berakhir") && !status.textContent.includes("koneksi") &&
     status.children[0].getAttribute("href") === "/login" && status.children[0].getAttribute("target") === "_blank");
 
-  // Logged in again in another tab: the page picks up the new token itself.
-  runTimers();
+  // Opening that link hides this page. A beacon would be refused as well, so
+  // it must not make the answers look saved.
+  doc.visibilityState = "hidden";
+  doc.dispatch("visibilitychange");
+  check("no beacon with an ended session", beacons.length === 0);
+
+  // Logged in again in another tab: the page picks up the new token itself,
+  // as soon as it is back in view.
+  doc.visibilityState = "visible";
+  doc.dispatch("visibilitychange");
+  check("back in view: the unsaved answers are sent again", calls.length === 3 && calls[2].url === "/autosave");
   calls[2].resolve({ ok: false, status: 403 });
   await settle();
   calls[3].resolve({ ok: true, redirected: false, text: async () => '<input value="baru">' });

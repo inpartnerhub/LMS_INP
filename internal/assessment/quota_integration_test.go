@@ -241,3 +241,50 @@ func TestPassBelowCourseMinimumStaysOpenIntegration(t *testing.T) {
 	}
 	e.start()
 }
+
+// The course minimum is an average: a quiz below it is finished once the other
+// required quizzes lift the average, and not before.
+func TestCourseAverageClosesPassedQuizIntegration(t *testing.T) {
+	e := newQuotaEnv(t, 75)
+	first := e.start()
+	e.submit(first, e.right) // 60%
+	e.submit(e.start(), e.right)
+
+	other := e.insert(`INSERT INTO assessments (course_id, title, is_required, time_limit_minutes, max_attempts, passing_score, is_published)
+		VALUES ($1, 'Kuis Kedua', TRUE, 30, 2, 50, TRUE) RETURNING id`, e.course)
+	third := e.insert(`INSERT INTO assessments (course_id, title, is_required, time_limit_minutes, max_attempts, passing_score, is_published)
+		VALUES ($1, 'Kuis Ketiga', TRUE, 30, 2, 50, TRUE) RETURNING id`, e.course)
+	score := func(assessment int64, percentage int) {
+		e.exec(`INSERT INTO assessment_attempts (assessment_id, enrollment_id, course_id, attempt_number, status, started_at, expires_at, submitted_at, score, max_score, percentage, passed)
+			VALUES ($1, $2, $4, 1, 'submitted', NOW(), NOW() + INTERVAL '30 minutes', NOW(), $3::int, 100, $3::int, TRUE)`, assessment, e.enrollment, percentage, e.course)
+	}
+	open := func(when string, want bool) {
+		t.Helper()
+		if res := e.result(first); res.Exhausted != want || res.AnswerKeyHidden != want || e.grantOffered() != want {
+			t.Fatalf("%s: exhausted=%v hidden=%v, want %v", when, res.Exhausted, res.AnswerKeyHidden, want)
+		}
+		items, err := e.svc.ListLearnerAssessments(e.ctx, e.enrollment, e.course)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			if it.ID == e.assessment && it.Done == want {
+				t.Fatalf("%s: syllabus done=%v", when, it.Done)
+			}
+		}
+	}
+
+	score(other, 100)
+	open("one quiz still without a result", true) // 60 and 100 average 80, but the third can lower it
+	score(third, 80)
+	open("average of 80 reached", false)
+	if err := e.grant(e.admin); !errors.Is(err, ErrExtraAttemptNotNeeded) {
+		t.Errorf("grant with the average reached: %v", err)
+	}
+
+	// A completed course asks for nothing more, also when its rule changes later.
+	e.exec(`UPDATE courses SET min_assessment_score = 95 WHERE id = $1`, e.course)
+	open("higher minimum", true)
+	e.exec(`UPDATE enrollments SET status = 'completed', completed_at = NOW() WHERE id = $1`, e.enrollment)
+	open("completed course", false)
+}

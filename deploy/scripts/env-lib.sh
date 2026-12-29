@@ -411,8 +411,8 @@ ops_lock_file_perms() {
 }
 
 # ops_acquire_lock <lockfile> [wait_seconds]
-# Takes an exclusive flock held until process exit. Returns 1 with a clear
-# message if another ops process holds it beyond the wait.
+# Takes an exclusive flock held until process exit. Returns 75 (try again
+# later) if another ops process holds it beyond the wait, 1 on other errors.
 OPS_LOCK_FD=""
 ops_acquire_lock() {
   local lockfile="$1" wait_s="${2:-30}"
@@ -428,7 +428,7 @@ ops_acquire_lock() {
   ops_lock_file_perms "${lockfile}"
   if ! flock -w "${wait_s}" "${OPS_LOCK_FD}"; then
     echo "ERROR: another ops process holds ${lockfile}; refusing to run concurrently (waited ${wait_s}s)." >&2
-    return 1
+    return 75
   fi
   printf '%s pid=%s since=%s\n' "$(basename "$0")" "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >&"${OPS_LOCK_FD}" || true
   return 0

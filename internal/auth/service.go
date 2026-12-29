@@ -127,6 +127,28 @@ type verifiedLoginUser struct {
 	category           string
 	status             string
 	mustChangePassword bool
+	// passwordHash is the hash the password was checked against; empty when the
+	// sign-in did not use a password.
+	passwordHash string
+}
+
+// recheck runs inside the transaction that completes a sign-in. The account
+// was read before that transaction, which may have waited for another change
+// to the same account, so the account is locked and compared again here.
+func (u verifiedLoginUser) recheck(ctx context.Context, tx pgx.Tx) error {
+	var status, passwordHash string
+	if err := tx.QueryRow(ctx, `SELECT status, password_hash FROM users WHERE id = $1 FOR SHARE`, u.userID).Scan(&status, &passwordHash); err != nil {
+		return fmt.Errorf("recheck login user: %w", err)
+	}
+	switch {
+	case u.passwordHash != "" && passwordHash != u.passwordHash:
+		return ErrInvalidCredentials
+	case status == "suspended":
+		return ErrAccountSuspended
+	case status != "active":
+		return ErrAccountInactive
+	}
+	return nil
 }
 
 // Authenticate validates email/password, enforces active account status, creates a DB session, and returns the raw cookie token.
@@ -135,7 +157,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password, ip, userAge
 	if err != nil {
 		return "", nil, err
 	}
-	mfaEnabled, err := s.isUserMFAEnabled(ctx, u.userID)
+	mfaEnabled, err := isUserMFAEnabled(ctx, s.pool, u.userID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -159,7 +181,7 @@ func (s *Service) AuthenticateStep(ctx context.Context, email, password, ip, use
 // completeLogin finishes a sign-in whose first factor is already proven: it
 // issues an MFA challenge when MFA is on, or creates the session.
 func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, userAgent, nextPath string, g googleStep) (LoginOutcome, error) {
-	mfaEnabled, err := s.isUserMFAEnabled(ctx, u.userID)
+	mfaEnabled, err := isUserMFAEnabled(ctx, s.pool, u.userID)
 	if err != nil {
 		return LoginOutcome{}, err
 	}
@@ -173,6 +195,9 @@ func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, us
 		}
 		expiresAt := time.Now().Add(mfaChallengeTTL)
 		err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+			if err := u.recheck(ctx, tx); err != nil {
+				return err
+			}
 			// A new link waits for the second factor, see verifyMFAChallenge.
 			if !g.link {
 				if err := g.apply(ctx, tx, u.userID, ip); err != nil {
@@ -202,15 +227,18 @@ func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, us
 	}
 
 	rawToken, principal, err := s.createSessionAndPrincipal(ctx, u, ip, userAgent, g)
+	if errors.Is(err, ErrMFARequired) { // switched on since the check above
+		return s.completeLogin(ctx, u, ip, userAgent, nextPath, g)
+	}
 	if err != nil {
 		return LoginOutcome{}, err
 	}
 	return LoginOutcome{SessionToken: rawToken, Principal: principal}, nil
 }
 
-func (s *Service) isUserMFAEnabled(ctx context.Context, userID int64) (bool, error) {
+func isUserMFAEnabled(ctx context.Context, q rowQuerier, userID int64) (bool, error) {
 	var enabled bool
-	err := s.pool.QueryRow(ctx, `SELECT enabled FROM user_mfa WHERE user_id = $1`, userID).Scan(&enabled)
+	err := q.QueryRow(ctx, `SELECT enabled FROM user_mfa WHERE user_id = $1`, userID).Scan(&enabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -291,6 +319,7 @@ func (s *Service) verifyLoginCredentials(ctx context.Context, email, password, i
 		category:           category,
 		status:             status,
 		mustChangePassword: mustChangePassword,
+		passwordHash:       passwordHash,
 	}, nil
 }
 
@@ -354,6 +383,16 @@ func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLogin
 	var sessionID int64
 
 	err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := u.recheck(ctx, tx); err != nil {
+			return err
+		}
+		mfaEnabled, err := isUserMFAEnabled(ctx, tx, u.userID)
+		if err != nil {
+			return err
+		}
+		if mfaEnabled {
+			return ErrMFARequired
+		}
 		if err := g.apply(ctx, tx, u.userID, ip); err != nil {
 			return err
 		}
@@ -513,10 +552,16 @@ func (s *Service) changePassword(ctx context.Context, userID, currentSessionID i
 		const updateUserQ = `
 			UPDATE users
 			SET password_hash = $1, must_change_password = FALSE, updated_at = NOW()
-			WHERE id = $2
+			WHERE id = $2 AND password_hash = $3 AND status = 'active'
 		`
-		if _, err := tx.Exec(ctx, updateUserQ, newHash, userID); err != nil {
+		// The current password was checked before this transaction: it must
+		// still be the account's password now.
+		tag, err := tx.Exec(ctx, updateUserQ, newHash, userID, storedHash)
+		if err != nil {
 			return fmt.Errorf("update password hash: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrInvalidCredentials
 		}
 
 		revokeQ := `

@@ -1559,7 +1559,7 @@ func ImportUsersPage(problems []string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if len(problems) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "<div class=\"alert alert-error text-sm items-start\" role=\"alert\" tabindex=\"-1\" data-focus-after-swap><div><p class=\"font-semibold\">Belum ada akun yang dibuat. Perbaiki berkasnya, lalu unggah lagi:</p><ul class=\"list-disc pl-5 mt-1\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "<div class=\"alert alert-error text-sm items-start\" role=\"alert\" tabindex=\"-1\" data-focus-after-swap><div><p class=\"font-semibold\">Tidak ada akun yang dibuat dari unggahan ini. Perbaiki berkasnya, lalu unggah lagi:</p><ul class=\"list-disc pl-5 mt-1\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1587,7 +1587,7 @@ func ImportUsersPage(problems []string) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 158, "<div class=\"inp-surface p-5 sm:p-6\"><form method=\"post\" action=\"/admin/users/import\" enctype=\"multipart/form-data\" class=\"flex flex-col gap-4\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 158, "<div class=\"inp-surface p-5 sm:p-6\"><form method=\"post\" action=\"/admin/users/import\" enctype=\"multipart/form-data\" data-submit-once class=\"flex flex-col gap-4\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1613,7 +1613,7 @@ func ImportUsersPage(problems []string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 160, "</p></div><label class=\"form-control w-full\"><div class=\"label\"><span class=\"label-text font-medium\">Berkas CSV *</span></div><input type=\"file\" name=\"file\" accept=\".csv,text/csv\" required class=\"file-input file-input-bordered w-full\"></label><div class=\"flex justify-end gap-2 pt-2\"><a href=\"/admin/users\" class=\"btn btn-ghost\">Batal</a> <button type=\"submit\" class=\"btn btn-primary\">Impor Pengguna</button></div></form></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 160, "</p></div><label class=\"form-control w-full\"><div class=\"label\"><span class=\"label-text font-medium\">Berkas CSV *</span></div><input type=\"file\" name=\"file\" accept=\".csv,text/csv\" required class=\"file-input file-input-bordered w-full\"></label><div class=\"flex justify-end gap-2 pt-2\"><a href=\"/admin/users\" class=\"btn btn-ghost\">Batal</a> <button type=\"submit\" data-loading-label=\"Mengimpor, tunggu sebentar...\" class=\"btn btn-primary\">Impor Pengguna</button></div></form></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
