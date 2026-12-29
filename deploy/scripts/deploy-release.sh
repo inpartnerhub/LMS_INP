@@ -86,7 +86,8 @@ if [[ ! -r "${ENV_FILE}" ]]; then
 fi
 
 mkdir -p "${APP_ROOT}" "${RELEASES_DIR}"
-ops_acquire_lock "${APP_ROOT}/.ops.lock" "${INPARTNER_OPS_LOCK_WAIT:-30}" || exit 1
+# Exit code 75: another ops process is busy and nothing was changed.
+ops_acquire_lock "${APP_ROOT}/.ops.lock" "${INPARTNER_OPS_LOCK_WAIT:-30}" || exit $?
 
 PREV_VERSION="none"
 if [[ -L "${CURRENT_LINK}" ]]; then

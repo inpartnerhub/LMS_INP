@@ -26,12 +26,13 @@ stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1"; chmod +x "$1"; }
 {
   stub "${TMP}/bin/curl" 'url="${!#}"; while [[ $# -gt 1 ]]; do [[ "$1" == -o ]] && out="$2"; shift; done; cp "${PUB}/${url##*/}" "${out}" 2>/dev/null || exit 22'
   stub "${TMP}/bin/gh" 'echo "gh $*" >> "${LOG}"; exit "${GH_RC:-0}"'
-  stub "${TMP}/bin/systemctl" 'echo "${APP_STATE:-active}"'
+  # The file holds the time of the stop that a halfway migration left behind.
+  stub "${TMP}/bin/systemctl" 'stop="$(cat "${INPARTNER_APP_ROOT}/stopped" 2>/dev/null)"; if [[ "$*" == *InactiveEnter* ]]; then echo "${STOPPED_AT:-${stop:-0}}"; else echo "${APP_STATE:-$([[ -n "${stop}" ]] && echo inactive || echo active)}"; fi'
   stub "${TMP}/bin/pg_dump" 'for a; do [[ "$a" == --file=* ]] && echo dump > "${a#--file=}"; done; exit "${DUMP_RC:-0}"'
   stub "${TMP}/bin/pg_restore" 'exit 0'
   stub "${TMP}/bin/psql" 'exit 0'
   stub "${TMP}/scripts/alert.sh" 'echo alert >> "${LOG}"'
-  stub "${TMP}/scripts/deploy-release.sh" 'echo "deploy $1" >> "${LOG}"; stat -c %a "${INPARTNER_MIGRATE_ENV}" > "${LOG}.mode"; ln -sfn "${INPARTNER_APP_ROOT}/releases/$1" "${INPARTNER_APP_ROOT}/current"; exit "${DEPLOY_RC:-0}"'
+  stub "${TMP}/scripts/deploy-release.sh" '[[ "${DEPLOY_RC:-0}" == 75 ]] && exit 75; echo "deploy $1" >> "${LOG}"; if [[ -n "${HALFWAY:-}" ]]; then echo 4242 > "${INPARTNER_APP_ROOT}/stopped"; exit 1; fi; rm -f "${INPARTNER_APP_ROOT}/stopped"; stat -c %a "${INPARTNER_MIGRATE_ENV}" > "${LOG}.mode"; ln -sfn "${INPARTNER_APP_ROOT}/releases/$1" "${INPARTNER_APP_ROOT}/current"; exit "${DEPLOY_RC:-0}"'
   stub "${TMP}/scripts/rollback.sh" 'echo "rollback $1" >> "${LOG}"; ln -sfn "${INPARTNER_APP_ROOT}/releases/$1" "${INPARTNER_APP_ROOT}/current"'
 }
 
@@ -88,6 +89,24 @@ check "an app stopped by hand is left alone" "${RC}:$(log)" "0:"
 fresh; publish 12; run DEPLOY_RC=1
 check "an unhealthy build is rolled back" "${RC}:$(log)" "1:executed deploy $(version 12) rollback v1 alert"
 run A=1; check "a failed build is not tried again" "${RC}:$(log)" "0:"
+
+# A migration that stopped halfway keeps the app down: the next build repairs it.
+fresh; publish 20; run HALFWAY=1
+check "a halfway migration is reported" "${RC}:$(log):$(grep -c 'APP IS STOPPED' "${TMP}/state/status")" "1:executed deploy $(version 20) alert:1"
+publish 21; run STOPPED_AT=9999
+check "a later stop by hand still means maintenance" "${RC}:$(log)" "0:"
+run HALFWAY=1; check "a repair that fails too is reported" "${RC}:$(log)" "1:executed deploy $(version 21) alert"
+publish 22; run A=1
+check "the next build repairs the stopped app" "${RC}:$(log)" "0:executed deploy $(version 22)"
+check "after the repair the stop is forgotten" "$(ls "${TMP}/state/left-stopped" 2>/dev/null)" ""
+
+# A running backup only postpones a build.
+fresh; publish 30; : > "${TMP}/app/.ops.lock"
+exec 7< "${TMP}/app/.ops.lock"; flock 7; run A=1
+check "a build waits for a running backup" "${RC}:$(log)" "0:"
+exec 7<&-; run DEPLOY_RC=75
+check "a backup that starts later postpones the build too" "${RC}:$(log):$(ls "${TMP}/state/backups")" "0:executed:"
+run A=1; check "after the backup the build is deployed" "${RC}:$(log)" "0:executed deploy $(version 30)"
 
 # shellcheck disable=SC2016
 printf 'prod-13-$(id)\n' > "${TMP}/pub/VERSION"; run A=1
