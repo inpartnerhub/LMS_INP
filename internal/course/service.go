@@ -18,6 +18,7 @@ var (
 	ErrDuplicateCodeOrSlug = errors.New("kode atau slug kursus sudah digunakan")
 	ErrForbidden           = errors.New("Anda tidak memiliki izin untuk mengakses atau mengelola kursus ini")
 	ErrValidation          = errors.New("data kursus tidak valid")
+	ErrStaleCourse         = errors.New("kursus ini sudah diubah oleh orang lain sejak Anda membukanya. Perubahan Anda belum disimpan dan masih terisi di bawah: salin bagian yang diperlukan, muat ulang halaman, lalu simpan lagi")
 	ErrInvalidThumbnail    = errors.New("thumbnail harus berupa gambar PNG, JPG, atau WebP yang valid")
 )
 
@@ -41,6 +42,16 @@ type Course struct {
 	RequireAttendance       bool
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+}
+
+// Version identifies the saved state of the course, so an edit form can tell
+// whether someone else saved in the meantime.
+func (c Course) Version() string {
+	return courseVersion(c.UpdatedAt)
+}
+
+func courseVersion(updatedAt time.Time) string {
+	return updatedAt.UTC().Format(time.RFC3339Nano)
 }
 
 // InstructorInfo describes an assigned or eligible instructor.
@@ -147,6 +158,9 @@ type SaveInput struct {
 	RequireAssessments      bool
 	MinAssessmentScoreStr   string
 	RequireAttendance       bool
+	// Version is Course.Version as it was when the edit form was opened.
+	// Empty skips the check for a change made by someone else since then.
+	Version string
 }
 
 // EnrollmentStatusChecker lets course detail views inspect the current user's enrollment without importing enrollment.

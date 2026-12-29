@@ -18,7 +18,8 @@ Lihat [README.md](README.md) untuk daftar lengkap perintah pengembangan.
 
 ## 2. Alur Branch & Commit
 
-- Buat branch dari `main` dengan penamaan deskriptif:
+- Buat branch dari `Production` dan arahkan PR ke `Production`: branch itu yang tayang dan selalu paling baru. `main` bisa tertinggal, jadi jangan dipakai sebagai titik awal. Merge ke `Production` langsung tayang.
+- Beri nama branch yang deskriptif:
   - `feat/<nama-fitur>` — fitur baru
   - `fix/<nama-perbaikan>` — perbaikan bug
   - `refactor/<cakupan>` — perubahan struktur tanpa mengubah perilaku
@@ -40,7 +41,7 @@ npm run build:assets
 CI memeriksa drift melalui `make generated-check`.
 
 ### Migrasi Database (Goose)
-- Tambahkan file migrasi baru di `migrations/` dengan nomor urut berikutnya (`00013_...sql`). **Jangan mengubah file migrasi yang sudah diterapkan di `main`.**
+- Tambahkan file migrasi baru di `migrations/` dengan nomor urut setelah file terakhir di folder itu. **Jangan mengubah file migrasi yang sudah ada di `Production`.**
 - Pastikan bagian `-- +goose Up` dan `-- +goose Down` konsisten dan aman; catat dampaknya di [docs/deployment.md](docs/deployment.md) jika ada perubahan skema/rollback penting.
 - Jika menambahkan `INSERT` contoh di workflow CI atau seed script, sesuaikan dengan seluruh constraint dan composite FK terbaru.
 
@@ -48,6 +49,7 @@ CI memeriksa drift melalui `make generated-check`.
 - Pastikan skrip yang dieksekusi langsung memiliki bit executable (`chmod +x` / `100755` di git). File pustaka yang hanya di-`source` (seperti `env-lib.sh`) tetap `100644`.
 - Baca file environment melalui helper aman `env-lib.sh` (`load_env_file`), bukan `source`.
 - Jangan menaruh secret/password di argumen CLI (`argv`).
+- `make verify-scripts` butuh `flock`, yang tidak ada di macOS. Jalankan di Linux, atau biarkan CI yang memeriksa.
 
 ## 4. Pemeriksaan Wajib Sebelum Membuka PR
 

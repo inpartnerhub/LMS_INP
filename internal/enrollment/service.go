@@ -523,8 +523,16 @@ func (s *Service) ListAdmin(ctx context.Context, courseID int64, statusFilter, s
 	return items, total, err
 }
 
-// ListByCourse returns enrollments for courseID (for instructor participant oversight).
-func (s *Service) ListByCourse(ctx context.Context, courseID int64) ([]EnrollmentRow, error) {
+// ParticipantsPageSize is how many participants one page of a course lists.
+const ParticipantsPageSize = 50
+
+// ListByCourse returns one page of a course's participants by name, and how
+// many there are in all.
+func (s *Service) ListByCourse(ctx context.Context, courseID int64, page int) ([]EnrollmentRow, int, error) {
+	var total int
+	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM enrollments WHERE course_id = $1`, courseID).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count enrollments by course: %w", err)
+	}
 	const q = `
 		SELECT e.id, e.user_id, u.full_name, u.email, u.category,
 		       e.course_id, c.code, c.slug, c.title,
@@ -534,14 +542,16 @@ func (s *Service) ListByCourse(ctx context.Context, courseID int64) ([]Enrollmen
 		JOIN courses c ON c.id = e.course_id
 		LEFT JOIN training_schedules ts ON ts.id = e.schedule_id
 		WHERE e.course_id = $1
-		ORDER BY u.full_name ASC
+		ORDER BY u.full_name ASC, e.id ASC
+		LIMIT $2 OFFSET $3
 	`
-	rows, err := s.pool.Query(ctx, q, courseID)
+	rows, err := s.pool.Query(ctx, q, courseID, ParticipantsPageSize, (web.ClampPage(page)-1)*ParticipantsPageSize)
 	if err != nil {
-		return nil, fmt.Errorf("list enrollments by course: %w", err)
+		return nil, 0, fmt.Errorf("list enrollments by course: %w", err)
 	}
 	defer rows.Close()
-	return scanEnrollmentRows(rows)
+	items, err := scanEnrollmentRows(rows)
+	return items, total, err
 }
 
 // ListLearnerCourses returns active and completed courses for userID.

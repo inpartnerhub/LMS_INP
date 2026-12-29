@@ -453,6 +453,44 @@ func TestPhase5_AttemptLifecycleGradingAndExpiry(t *testing.T) {
 		t.Fatalf("expected attempt 2 auto-submitted, got %q err=%v", att2Status, err)
 	}
 
+	// A page left open past the deadline ends at the graded result, not at an
+	// error page, whether it submits or reloads.
+	lrn1Client := loginUser(t, env, "lrn1", "Pass12345!")
+	csrfLate, _, _ := getWithCSRF(t, lrn1Client, env.server.URL+"/my-progress")
+	attemptURL := fmt.Sprintf("%s/learn/attempts/%d", env.server.URL, att2)
+	wantResult := func(notice string, resp *http.Response, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("late request: %v", err)
+		}
+		_ = resp.Body.Close()
+		want := fmt.Sprintf("/learn/attempts/%d/result?notice=%s", att2, notice)
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != want {
+			t.Fatalf("late request = %d to %q, want 303 to %q", resp.StatusCode, resp.Header.Get("Location"), want)
+		}
+	}
+	reopen := func() {
+		t.Helper()
+		if _, err := env.pool.Exec(ctx, `UPDATE assessment_attempts SET status = 'in_progress', submitted_at = NULL, score = NULL, max_score = NULL, percentage = NULL, passed = NULL WHERE id = $1`, att2); err != nil {
+			t.Fatalf("reopen attempt: %v", err)
+		}
+	}
+	reopen()
+	lateResp, err := lrn1Client.PostForm(attemptURL+"/submit", url.Values{"csrf_token": {csrfLate}})
+	wantResult("timeup", lateResp, err)
+	reopen()
+	lateResp, err = lrn1Client.Get(attemptURL)
+	wantResult("timeup", lateResp, err)
+	lateResp, err = lrn1Client.PostForm(attemptURL+"/submit", url.Values{"csrf_token": {csrfLate}})
+	wantResult("closed", lateResp, err)
+	if _, status, body := getWithCSRF(t, lrn1Client, attemptURL+"/result?notice=timeup"); status != http.StatusOK || !strings.Contains(body, "Waktu pengerjaan habis") {
+		t.Fatalf("result page after the deadline: status %d, notice missing", status)
+	}
+	// Someone else still gets nothing.
+	if _, status, _ := getWithCSRF(t, lrn2Client, attemptURL); status != http.StatusForbidden {
+		t.Fatalf("other learner opening a closed attempt = %d, want 403", status)
+	}
+
 	// Max attempts reached (2/2) -> StartAttempt fails
 	if _, err := env.assessSvc.StartAttempt(ctx, lrn1ID, courseID, assessID, "127.0.0.1"); !errors.Is(err, assessment.ErrMaxAttemptsReached) {
 		t.Fatalf("expected ErrMaxAttemptsReached, got %v", err)

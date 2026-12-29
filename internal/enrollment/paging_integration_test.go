@@ -63,6 +63,22 @@ func TestParticipantsBeyond500AreReachable(t *testing.T) {
 		t.Fatalf("search for last user: len=%d truncated=%v err=%v", len(one), truncated, err)
 	}
 
+	// Everyone has the same name, so only a stable order lists each one once.
+	listed := map[int64]bool{}
+	pages := ParticipantsVM{Total: n}.TotalPages()
+	for page := 1; page <= pages; page++ {
+		rows, total, err := svc.ListByCourse(ctx, courseID, page)
+		if err != nil || total != n || len(rows) > ParticipantsPageSize {
+			t.Fatalf("participants page %d: rows=%d total=%d err=%v", page, len(rows), total, err)
+		}
+		for _, r := range rows {
+			listed[r.ID] = true
+		}
+	}
+	if len(listed) != n || pages != 11 {
+		t.Fatalf("%d pages covered %d of %d participants", pages, len(listed), n)
+	}
+
 	schedSvc := schedule.NewService(pool, time.UTC, nil)
 	seen := map[int64]bool{}
 	for page := 1; page <= 3; page++ {

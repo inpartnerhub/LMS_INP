@@ -255,7 +255,9 @@ func (h *Handler) instructorParticipants(w http.ResponseWriter, r *http.Request)
 		web.Render(w, r, mapErrorStatus(err), web.ErrorPage("Kursus Tidak Ditemukan", web.SafeErrorMessage(mapErrorStatus(err), err), "/instructor/courses"))
 		return
 	}
-	participants, err := h.svc.ListByCourse(r.Context(), courseID)
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	page = web.ClampPage(page)
+	participants, total, err := h.svc.ListByCourse(r.Context(), courseID, page)
 	if err != nil {
 		web.Render(w, r, http.StatusInternalServerError, web.ErrorPage("500: Kesalahan Sistem", "Gagal memuat peserta.", "/instructor/courses"))
 		return
@@ -273,7 +275,9 @@ func (h *Handler) instructorParticipants(w http.ResponseWriter, r *http.Request)
 			slog.Warn("load participant progress snapshots failed", "course_id", courseID, "error", pErr)
 		}
 	}
-	web.Render(w, r, http.StatusOK, InstructorParticipantsPage(c, participants, schedules, progressMap))
+	web.Render(w, r, http.StatusOK, InstructorParticipantsPage(ParticipantsVM{
+		Course: c, Items: participants, Schedules: schedules, Progress: progressMap, Page: page, Total: total,
+	}))
 }
 
 func (h *Handler) myCourses(w http.ResponseWriter, r *http.Request) {

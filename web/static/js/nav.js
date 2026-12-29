@@ -464,8 +464,10 @@
     var show = input.type === "password";
     input.type = show ? "text" : "password";
     btn.setAttribute("aria-pressed", show ? "true" : "false");
-    btn.setAttribute("aria-label", show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi");
+    // The spoken name starts with the visible word (WCAG 2.5.3).
+    var was = btn.textContent.trim();
     btn.textContent = show ? "Tutup" : "Lihat";
+    btn.setAttribute("aria-label", (btn.getAttribute("aria-label") || "").replace(was, btn.textContent));
   });
 
   document.addEventListener("submit", function (evt) {

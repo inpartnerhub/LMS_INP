@@ -605,6 +605,7 @@ func readSaveInput(r *http.Request) SaveInput {
 		RequireAssessments:      r.FormValue("require_assessments") == "on",
 		MinAssessmentScoreStr:   r.FormValue("min_assessment_score"),
 		RequireAttendance:       r.FormValue("require_attendance") == "on",
+		Version:                 r.FormValue("version"),
 	}
 }
 
@@ -626,6 +627,7 @@ func courseToInput(c Course) SaveInput {
 		RequireAssessments:      c.RequireAssessments,
 		MinAssessmentScoreStr:   scoreStr,
 		RequireAttendance:       c.RequireAttendance,
+		Version:                 c.Version(),
 	}
 }
 
@@ -635,7 +637,7 @@ func mapCourseErrorStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, ErrDuplicateCodeOrSlug):
+	case errors.Is(err, ErrDuplicateCodeOrSlug), errors.Is(err, ErrStaleCourse):
 		return http.StatusConflict
 	case errors.Is(err, ErrValidation), errors.Is(err, ErrInvalidThumbnail):
 		return http.StatusUnprocessableEntity

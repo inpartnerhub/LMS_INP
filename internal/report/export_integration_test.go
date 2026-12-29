@@ -112,7 +112,7 @@ func TestExportEnrollmentsCSVExportsAllRows(t *testing.T) {
 	if _, err := svc.ExportEnrollmentsCSV(ctx, actorID, ReportFilter{CourseID: courseID}, &buf, "127.0.0.1"); err != nil {
 		t.Fatalf("ExportEnrollmentsCSV: %v", err)
 	}
-	records, err := csv.NewReader(&buf).ReadAll()
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(buf.String(), utf8BOM))).ReadAll()
 	if err != nil {
 		t.Fatalf("parse exported CSV: %v", err)
 	}

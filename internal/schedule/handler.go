@@ -101,7 +101,7 @@ func (h *Handler) showCreate(w http.ResponseWriter, r *http.Request) {
 	web.Render(w, r, http.StatusOK, ScheduleFormPage(nil, SaveInput{
 		DeliveryMode: "online",
 		Status:       "scheduled",
-	}, courses, instructors, ""))
+	}, courses, instructors, "", false))
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +111,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.svc.Create(r.Context(), p.UserID, in, web.ClientIP(r)); err != nil {
 		courses, _ := h.courseSvc.ListAllMinimal(r.Context())
 		instructors, _ := h.courseSvc.ListEligibleInstructors(r.Context())
-		web.Render(w, r, mapErrorStatus(err), ScheduleFormPage(nil, in, courses, instructors, web.SafeErrorMessage(mapErrorStatus(err), err)))
+		web.Render(w, r, mapErrorStatus(err), ScheduleFormPage(nil, in, courses, instructors, web.SafeErrorMessage(mapErrorStatus(err), err), errors.Is(err, ErrInstructorOverlap)))
 		return
 	}
 	web.Redirect(w, r, "/admin/schedules?flash=created")
@@ -132,7 +132,7 @@ func (h *Handler) showEdit(w http.ResponseWriter, r *http.Request) {
 
 	courses, _ := h.courseSvc.ListAllMinimal(r.Context())
 	instructors, _ := h.courseSvc.ListEligibleInstructors(r.Context())
-	web.Render(w, r, http.StatusOK, ScheduleFormPage(&sc, scheduleToInput(sc, h.svc.Location()), courses, instructors, ""))
+	web.Render(w, r, http.StatusOK, ScheduleFormPage(&sc, scheduleToInput(sc, h.svc.Location()), courses, instructors, "", false))
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +153,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Update(r.Context(), p.UserID, scheduleID, in, web.ClientIP(r)); err != nil {
 		courses, _ := h.courseSvc.ListAllMinimal(r.Context())
 		instructors, _ := h.courseSvc.ListEligibleInstructors(r.Context())
-		web.Render(w, r, mapErrorStatus(err), ScheduleFormPage(&sc, in, courses, instructors, web.SafeErrorMessage(mapErrorStatus(err), err)))
+		web.Render(w, r, mapErrorStatus(err), ScheduleFormPage(&sc, in, courses, instructors, web.SafeErrorMessage(mapErrorStatus(err), err), errors.Is(err, ErrInstructorOverlap)))
 		return
 	}
 	web.Redirect(w, r, "/admin/schedules?flash=updated")
@@ -266,6 +266,7 @@ func readScheduleInput(r *http.Request, defaultCourseID int64) SaveInput {
 		EndsAtStr:      r.FormValue("ends_at"),
 		CapacityStr:    r.FormValue("capacity"),
 		Status:         r.FormValue("status"),
+		AllowOverlap:   r.FormValue("allow_overlap") == "on",
 	}
 }
 
@@ -291,7 +292,7 @@ func mapErrorStatus(err error) int {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, ErrCancelled):
+	case errors.Is(err, ErrCancelled), errors.Is(err, ErrInstructorOverlap):
 		return http.StatusConflict
 	case errors.Is(err, ErrValidation):
 		return http.StatusUnprocessableEntity

@@ -42,6 +42,8 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		admin.Get("/admin/users", h.listAdmin)
 		admin.Get("/admin/users/new", h.showCreateForm)
 		admin.Post("/admin/users", h.createInternal)
+		admin.Get("/admin/users/import", h.showImportForm)
+		admin.Post("/admin/users/import", h.importInternal)
 		admin.Get("/admin/users/{id}/edit", h.showEditForm)
 		admin.Post("/admin/users/{id}", h.updateUser)
 		admin.Post("/admin/users/{id}/status", h.updateStatus)
@@ -152,13 +154,11 @@ func (h *Handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fullName := r.FormValue("full_name")
 	phone := r.FormValue("phone")
 	orgName := r.FormValue("organization_name")
 
-	if err := h.svc.UpdateOwnProfile(r.Context(), p.UserID, fullName, phone, orgName, web.ClientIP(r)); err != nil {
+	if err := h.svc.UpdateOwnProfile(r.Context(), p.UserID, phone, orgName, web.ClientIP(r)); err != nil {
 		u, _ := h.svc.GetByID(r.Context(), p.UserID)
-		u.FullName = fullName
 		u.Phone = phone
 		u.OrganizationName = orgName
 		status := http.StatusUnprocessableEntity
@@ -264,6 +264,41 @@ func (h *Handler) createInternal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	web.Redirect(w, r, "/admin/users?flash=created")
+}
+
+func (h *Handler) showImportForm(w http.ResponseWriter, r *http.Request) {
+	web.Render(w, r, http.StatusOK, ImportUsersPage(nil))
+}
+
+func (h *Handler) importInternal(w http.ResponseWriter, r *http.Request) {
+	p := web.PrincipalFromContext(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, MaxImportBytes+(64<<10))
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		web.Render(w, r, http.StatusBadRequest, ImportUsersPage([]string{"Pilih berkas CSV terlebih dahulu (maksimal 256 KB)."}))
+		return
+	}
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(file, MaxImportBytes+1))
+	if err != nil {
+		web.Render(w, r, http.StatusBadRequest, ImportUsersPage([]string{"Berkas tidak dapat dibaca."}))
+		return
+	}
+	created, err := h.svc.ImportInternal(r.Context(), p.UserID, raw, web.ClientIP(r))
+	var importErr *ImportError
+	switch {
+	case errors.As(err, &importErr):
+		web.Render(w, r, http.StatusUnprocessableEntity, ImportUsersPage(importErr.Problems))
+	case err != nil:
+		status := mapUserErrorStatus(err)
+		if status == http.StatusInternalServerError {
+			slog.Error("import users failed", "actor_id", p.UserID, "error", err)
+		}
+		web.Render(w, r, status, ImportUsersPage([]string{web.SafeErrorMessage(status, err)}))
+	default:
+		// Shown in this response only: the passwords are not stored anywhere.
+		web.Render(w, r, http.StatusOK, ImportedUsersPage(created))
+	}
 }
 
 func (h *Handler) showEditForm(w http.ResponseWriter, r *http.Request) {

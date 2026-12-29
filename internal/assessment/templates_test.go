@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"inpartner-lms/internal/course"
 )
 
 // While a retake remains the per-question verdict is withheld
@@ -40,5 +42,37 @@ func TestAttemptResultBadgeWhileAnswerKeyHidden(t *testing.T) {
 	}
 	if !strings.Contains(shown, "Tidak dijawab (0)") {
 		t.Error("unanswered question should not be labelled Salah")
+	}
+}
+
+func TestPassingScoreAgainstCourseMinimum(t *testing.T) {
+	score := func(v float64) *float64 { return &v }
+	cases := []struct {
+		name          string
+		c             course.Course
+		passing       float64
+		optional      bool
+		wantDefault   float64
+		wantBelowNote bool
+	}{
+		{"minimum above the passing score", course.Course{RequireAssessments: true, MinAssessmentScore: score(80)}, 50, false, 80, true},
+		{"equal scores", course.Course{RequireAssessments: true, MinAssessmentScore: score(75)}, 75, false, 75, false},
+		{"low minimum keeps the usual default", course.Course{RequireAssessments: true, MinAssessmentScore: score(40)}, 70, false, 70, false},
+		{"no minimum", course.Course{RequireAssessments: true}, 50, false, 70, false},
+		{"course does not count assessments", course.Course{MinAssessmentScore: score(80)}, 50, false, 70, false},
+		{"optional quiz", course.Course{RequireAssessments: true, MinAssessmentScore: score(80)}, 50, true, 80, false},
+	}
+	for _, tc := range cases {
+		if got := defaultPassingScore(tc.c); got != tc.wantDefault {
+			t.Errorf("%s: default = %v, want %v", tc.name, got, tc.wantDefault)
+		}
+		var buf strings.Builder
+		in := SaveAssessmentInput{IsRequired: !tc.optional, PassingScore: tc.passing}
+		if err := AssessmentFormPage(tc.c, nil, in, nil, nil, "", "").Render(context.Background(), &buf); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		if got := strings.Contains(buf.String(), "di bawah nilai minimum kursus"); got != tc.wantBelowNote {
+			t.Errorf("%s: note shown = %v, want %v", tc.name, got, tc.wantBelowNote)
+		}
 	}
 }

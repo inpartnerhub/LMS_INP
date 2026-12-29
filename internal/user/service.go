@@ -213,33 +213,47 @@ func checkProfileLengths(fullName, phone, orgName string) error {
 	return nil
 }
 
-// CreateInternal creates an active internal user with must_change_password=true and explicit roles.
-func (s *Service) CreateInternal(ctx context.Context, actorID int64, actorIsSuperAdmin bool, in CreateInternalInput, ip string) (int64, error) {
-	fullName := strings.TrimSpace(in.FullName)
-	phone := strings.TrimSpace(in.Phone)
-	orgName := strings.TrimSpace(in.OrganizationName)
-	if orgName == "" {
-		orgName = "PT Inpartner Optima Integra"
+// normalizeInternalInput trims the fields of a new internal account and checks
+// everything that needs neither the database nor the acting admin.
+func normalizeInternalInput(in CreateInternalInput) (CreateInternalInput, error) {
+	in.FullName = strings.TrimSpace(in.FullName)
+	in.Phone = strings.TrimSpace(in.Phone)
+	in.OrganizationName = strings.TrimSpace(in.OrganizationName)
+	if in.OrganizationName == "" {
+		in.OrganizationName = "PT Inpartner Optima Integra"
 	}
 
-	if fullName == "" {
-		return 0, fmt.Errorf("%w: nama lengkap wajib diisi", ErrValidation)
+	if in.FullName == "" {
+		return in, fmt.Errorf("%w: nama lengkap wajib diisi", ErrValidation)
 	}
 	email, err := validate.Email(in.Email)
 	if err != nil {
-		return 0, fmt.Errorf("%w: format email tidak valid", ErrValidation)
+		return in, fmt.Errorf("%w: format email tidak valid", ErrValidation)
 	}
-	if err := checkProfileLengths(fullName, phone, orgName); err != nil {
-		return 0, err
+	in.Email = email
+	if err := checkProfileLengths(in.FullName, in.Phone, in.OrganizationName); err != nil {
+		return in, err
 	}
 	if err := validate.MaxLen("kata sandi sementara", in.TempPassword, 128); err != nil {
-		return 0, fmt.Errorf("%w: kata sandi sementara maksimal 128 karakter", ErrValidation)
+		return in, fmt.Errorf("%w: kata sandi sementara maksimal 128 karakter", ErrValidation)
 	}
 	if len(in.TempPassword) < 8 {
-		return 0, fmt.Errorf("%w: kata sandi sementara minimal 8 karakter", ErrValidation)
+		return in, fmt.Errorf("%w: kata sandi sementara minimal 8 karakter", ErrValidation)
+	}
+	if err := auth.CheckPasswordGuessable(in.TempPassword, email, in.FullName); err != nil {
+		return in, fmt.Errorf("%w: %s", ErrValidation, err.Error())
 	}
 	if len(in.Roles) == 0 {
-		return 0, fmt.Errorf("%w: minimal satu role wajib dipilih", ErrValidation)
+		return in, fmt.Errorf("%w: minimal satu role wajib dipilih", ErrValidation)
+	}
+	return in, nil
+}
+
+// CreateInternal creates an active internal user with must_change_password=true and explicit roles.
+func (s *Service) CreateInternal(ctx context.Context, actorID int64, actorIsSuperAdmin bool, in CreateInternalInput, ip string) (int64, error) {
+	in, err := normalizeInternalInput(in)
+	if err != nil {
+		return 0, err
 	}
 	if slices.Contains(in.Roles, web.RoleSuperAdmin) && !actorIsSuperAdmin {
 		return 0, ErrForbiddenEscalation
@@ -265,36 +279,41 @@ func (s *Service) CreateInternal(ctx context.Context, actorID int64, actorIsSupe
 		if err != nil {
 			return err
 		}
-		actorIsSuperAdmin = actorIsSuperAdmin && actorSuper
-		const insertQ = `
-			INSERT INTO users (email, password_hash, full_name, category, status, organization_name, phone, must_change_password, created_by)
-			VALUES ($1, $2, $3, 'internal', 'active', $4, $5, TRUE, $6)
-			RETURNING id
-		`
-		if err := tx.QueryRow(ctx, insertQ, email, passwordHash, fullName, orgName, phone, actorID).Scan(&newUserID); err != nil {
-			if database.IsUniqueViolation(err) {
-				return ErrEmailTaken
-			}
-			return fmt.Errorf("insert internal user: %w", err)
-		}
-
-		if err := s.roleSvc.AssignRolesTx(ctx, tx, actorID, actorIsSuperAdmin, newUserID, in.Roles, ip); err != nil {
-			return err
-		}
-
-		return audit.Write(ctx, tx, audit.Entry{
-			ActorUserID: &actorID,
-			Action:      "user.internal_created",
-			EntityType:  "user",
-			EntityID:    &newUserID,
-			Metadata:    map[string]any{"roles": in.Roles},
-			IPAddress:   ip,
-		})
+		newUserID, err = s.insertInternalTx(ctx, tx, actorID, actorIsSuperAdmin && actorSuper, in, passwordHash, ip)
+		return err
 	})
 	if err != nil {
 		return 0, err
 	}
 	return newUserID, nil
+}
+
+// insertInternalTx stores a checked account with its roles and audit entry.
+// The caller has verified in the same transaction that the actor is an admin.
+func (s *Service) insertInternalTx(ctx context.Context, tx pgx.Tx, actorID int64, actorIsSuperAdmin bool, in CreateInternalInput, passwordHash, ip string) (int64, error) {
+	const insertQ = `
+		INSERT INTO users (email, password_hash, full_name, category, status, organization_name, phone, must_change_password, created_by)
+		VALUES ($1, $2, $3, 'internal', 'active', $4, $5, TRUE, $6)
+		RETURNING id
+	`
+	var newUserID int64
+	if err := tx.QueryRow(ctx, insertQ, in.Email, passwordHash, in.FullName, in.OrganizationName, in.Phone, actorID).Scan(&newUserID); err != nil {
+		if database.IsUniqueViolation(err) {
+			return 0, ErrEmailTaken
+		}
+		return 0, fmt.Errorf("insert internal user: %w", err)
+	}
+	if err := s.roleSvc.AssignRolesTx(ctx, tx, actorID, actorIsSuperAdmin, newUserID, in.Roles, ip); err != nil {
+		return 0, err
+	}
+	return newUserID, audit.Write(ctx, tx, audit.Entry{
+		ActorUserID: &actorID,
+		Action:      "user.internal_created",
+		EntityType:  "user",
+		EntityID:    &newUserID,
+		Metadata:    map[string]any{"roles": in.Roles},
+		IPAddress:   ip,
+	})
 }
 
 // UpdateByAdmin updates user details and role assignments while guarding super_admin escalation.
@@ -474,6 +493,9 @@ func (s *Service) ResetPasswordByAdmin(ctx context.Context, actorID int64, actor
 	if slices.Contains(target.Roles, web.RoleSuperAdmin) && !actorIsSuperAdmin {
 		return ErrForbiddenEscalation
 	}
+	if err := auth.CheckPasswordGuessable(tempPassword, target.Email, target.FullName); err != nil {
+		return fmt.Errorf("%w: %s", ErrValidation, err.Error())
+	}
 
 	passwordHash, err := auth.HashPassword(ctx, tempPassword)
 	if err != nil {
@@ -591,21 +613,19 @@ func (s *Service) ResetMFAByAdmin(ctx context.Context, actorID int64, actorIsSup
 	})
 }
 
-// UpdateOwnProfile updates the authenticated user's own full name, phone, and organization name.
-func (s *Service) UpdateOwnProfile(ctx context.Context, userID int64, fullName, phone, orgName, ip string) error {
-	cleanName := strings.TrimSpace(fullName)
+// UpdateOwnProfile updates the authenticated user's own phone and organization
+// name. The full name stays as registered because certificates carry it; only
+// an admin corrects it, through UpdateByAdmin.
+func (s *Service) UpdateOwnProfile(ctx context.Context, userID int64, phone, orgName, ip string) error {
 	cleanPhone := strings.TrimSpace(phone)
 	cleanOrg := strings.TrimSpace(orgName)
-	if cleanName == "" {
-		return fmt.Errorf("%w: nama lengkap wajib diisi", ErrValidation)
-	}
-	if err := checkProfileLengths(cleanName, cleanPhone, cleanOrg); err != nil {
+	if err := checkProfileLengths("", cleanPhone, cleanOrg); err != nil {
 		return err
 	}
 
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE users SET full_name = $1, phone = $2, organization_name = $3, updated_at = NOW() WHERE id = $4`,
-			cleanName, cleanPhone, cleanOrg, userID)
+		tag, err := tx.Exec(ctx, `UPDATE users SET phone = $1, organization_name = $2, updated_at = NOW() WHERE id = $3`,
+			cleanPhone, cleanOrg, userID)
 		if err != nil {
 			return fmt.Errorf("update profile: %w", err)
 		}

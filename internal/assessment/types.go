@@ -222,7 +222,9 @@ type AttemptResultView struct {
 	InProgress      bool
 	Exhausted       bool
 	CourseCompleted bool
-	Reviews         []AnswerReview
+	// Notice explains why the learner landed here without pressing submit.
+	Notice  string
+	Reviews []AnswerReview
 }
 
 // GradedAnswer stores a single question's server-computed grade.
