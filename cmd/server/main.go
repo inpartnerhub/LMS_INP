@@ -165,6 +165,7 @@ func main() {
 		DashboardStats:      reportSvc,
 		Branding:            reportSvc,
 		LandingCourses:      courseSvc,
+		SitemapCourses:      courseSvc,
 		PublicSchedules:     scheduleSvc,
 		PublicAnonLimiter:   publicAnonLimiter,
 		PublicAuthedLimiter: publicAuthedLimiter,

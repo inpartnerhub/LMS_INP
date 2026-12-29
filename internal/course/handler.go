@@ -203,6 +203,7 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
 		web.Render(w, r, http.StatusOK, CatalogResultsPartial(vm))
 		return
 	}
+	r = web.SetRequestPageMeta(r, catalogPageMeta(r.Context(), filter))
 	web.Render(w, r, http.StatusOK, CatalogPage(vm))
 }
 
@@ -263,6 +264,7 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	r = web.SetRequestPageMeta(r, coursePageMeta(r.Context(), c, schedules))
 	web.Render(w, r, http.StatusOK, CatalogDetailPage(DetailVM{
 		Course:       c,
 		Instructors:  instructors,
