@@ -157,7 +157,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password, ip, userAge
 	if err != nil {
 		return "", nil, err
 	}
-	mfaEnabled, err := s.isUserMFAEnabled(ctx, u.userID)
+	mfaEnabled, err := isUserMFAEnabled(ctx, s.pool, u.userID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -181,7 +181,7 @@ func (s *Service) AuthenticateStep(ctx context.Context, email, password, ip, use
 // completeLogin finishes a sign-in whose first factor is already proven: it
 // issues an MFA challenge when MFA is on, or creates the session.
 func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, userAgent, nextPath string, g googleStep) (LoginOutcome, error) {
-	mfaEnabled, err := s.isUserMFAEnabled(ctx, u.userID)
+	mfaEnabled, err := isUserMFAEnabled(ctx, s.pool, u.userID)
 	if err != nil {
 		return LoginOutcome{}, err
 	}
@@ -227,15 +227,18 @@ func (s *Service) completeLogin(ctx context.Context, u verifiedLoginUser, ip, us
 	}
 
 	rawToken, principal, err := s.createSessionAndPrincipal(ctx, u, ip, userAgent, g)
+	if errors.Is(err, ErrMFARequired) { // switched on since the check above
+		return s.completeLogin(ctx, u, ip, userAgent, nextPath, g)
+	}
 	if err != nil {
 		return LoginOutcome{}, err
 	}
 	return LoginOutcome{SessionToken: rawToken, Principal: principal}, nil
 }
 
-func (s *Service) isUserMFAEnabled(ctx context.Context, userID int64) (bool, error) {
+func isUserMFAEnabled(ctx context.Context, q rowQuerier, userID int64) (bool, error) {
 	var enabled bool
-	err := s.pool.QueryRow(ctx, `SELECT enabled FROM user_mfa WHERE user_id = $1`, userID).Scan(&enabled)
+	err := q.QueryRow(ctx, `SELECT enabled FROM user_mfa WHERE user_id = $1`, userID).Scan(&enabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -382,6 +385,13 @@ func (s *Service) createSessionAndPrincipal(ctx context.Context, u verifiedLogin
 	err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := u.recheck(ctx, tx); err != nil {
 			return err
+		}
+		mfaEnabled, err := isUserMFAEnabled(ctx, tx, u.userID)
+		if err != nil {
+			return err
+		}
+		if mfaEnabled {
+			return ErrMFARequired
 		}
 		if err := g.apply(ctx, tx, u.userID, ip); err != nil {
 			return err

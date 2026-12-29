@@ -100,3 +100,25 @@ func TestChangePasswordRechecksCurrentIntegration(t *testing.T) {
 		t.Errorf("the reset password must still work: %v", err)
 	}
 }
+
+// MFA switched on while a sign-in is running: that sign-in needs the code too.
+func TestSignInRechecksMFAIntegration(t *testing.T) {
+	const password = "SandiLama#2026" // gitleaks:allow (fake)
+	env := setupMFATestEnv(t, true)
+	ctx := context.Background()
+	userID, email := env.createUser(t, "mfa_on", password)
+	u, err := env.svc.verifyLoginCredentials(ctx, email, password, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(ctx, `INSERT INTO user_mfa (user_id, secret_ciphertext, enabled) VALUES ($1, '\x00', TRUE)`, userID); err != nil {
+		t.Fatal(err)
+	}
+	// As if the first MFA check had run before the line above.
+	if _, _, err := env.svc.createSessionAndPrincipal(ctx, u, "", "", googleStep{}); !errors.Is(err, ErrMFARequired) {
+		t.Errorf("session without a code = %v, want ErrMFARequired", err)
+	}
+	if out, err := env.svc.completeLogin(ctx, u, "", "", "", googleStep{}); err != nil || out.MFAChallengeToken == "" || out.SessionToken != "" {
+		t.Errorf("completeLogin = %+v, %v, want only a challenge", out, err)
+	}
+}
