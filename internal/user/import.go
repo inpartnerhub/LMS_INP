@@ -61,17 +61,55 @@ func (s *Service) ImportInternal(ctx context.Context, actorID int64, raw []byte,
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkImportEmails(ctx, rows); err != nil {
+		return nil, err
+	}
+
+	hashes := make([]string, len(rows))
+	for i, r := range rows {
+		if hashes[i], err = auth.HashPassword(ctx, r.in.TempPassword); err != nil {
+			return nil, fmt.Errorf("hash temp password: %w", err)
+		}
+	}
+	created := make([]ImportedUser, len(rows))
+	err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := ensureActorAdminTx(ctx, tx, actorID); err != nil {
+			return err
+		}
+		for i, r := range rows {
+			if _, err := s.insertInternalTx(ctx, tx, actorID, false, r.in, hashes[i], ip); err != nil {
+				return err
+			}
+			created[i] = ImportedUser{FullName: r.in.FullName, Email: r.in.Email, TempPassword: r.in.TempPassword}
+		}
+		return nil
+	})
+	if errors.Is(err, ErrEmailTaken) {
+		// Registered since the check above, for example by the same file sent
+		// twice at once: look again, to name every address that is taken.
+		if err := s.checkImportEmails(ctx, rows); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+// checkImportEmails returns an ImportError when an address is registered.
+func (s *Service) checkImportEmails(ctx context.Context, rows []importRow) error {
 	emails := make([]string, len(rows))
 	for i, r := range rows {
 		emails[i] = strings.ToLower(r.in.Email)
 	}
 	dbRows, err := s.pool.Query(ctx, `SELECT LOWER(email) FROM users WHERE LOWER(email) = ANY($1)`, emails)
 	if err != nil {
-		return nil, fmt.Errorf("check existing emails: %w", err)
+		return fmt.Errorf("check existing emails: %w", err)
 	}
 	existing, err := pgx.CollectRows(dbRows, pgx.RowTo[string])
 	if err != nil {
-		return nil, fmt.Errorf("check existing emails: %w", err)
+		return fmt.Errorf("check existing emails: %w", err)
 	}
 	taken := make(map[string]bool, len(existing))
 	for _, e := range existing {
@@ -89,35 +127,9 @@ func (s *Service) ImportInternal(ctx context.Context, actorID int64, raw []byte,
 		problems = append([]string{"Semua email di berkas ini sudah terdaftar. Kalau berkas ini baru saja diimpor, akunnya sudah ada: jangan unggah lagi, buat kata sandi sementara baru dari halaman edit tiap pengguna"}, problems...)
 	}
 	if len(problems) > 0 {
-		return nil, &ImportError{Problems: problems}
+		return &ImportError{Problems: problems}
 	}
-
-	hashes := make([]string, len(rows))
-	for i, r := range rows {
-		if hashes[i], err = auth.HashPassword(ctx, r.in.TempPassword); err != nil {
-			return nil, fmt.Errorf("hash temp password: %w", err)
-		}
-	}
-	created := make([]ImportedUser, len(rows))
-	err = database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := ensureActorAdminTx(ctx, tx, actorID); err != nil {
-			return err
-		}
-		for i, r := range rows {
-			if _, err := s.insertInternalTx(ctx, tx, actorID, false, r.in, hashes[i], ip); err != nil {
-				if errors.Is(err, ErrEmailTaken) { // registered since the check above
-					return &ImportError{Problems: []string{fmt.Sprintf("Baris %d: email %s sudah terdaftar", r.line, r.in.Email)}}
-				}
-				return err
-			}
-			created[i] = ImportedUser{FullName: r.in.FullName, Email: r.in.Email, TempPassword: r.in.TempPassword}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return created, nil
+	return nil
 }
 
 // parseImport reads and checks the whole file without touching the database.
