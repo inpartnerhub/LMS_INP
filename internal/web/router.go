@@ -244,6 +244,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			schedules, _ := loadPublicSchedules(r, deps.PublicSchedules, 4)
 			r = SetRequestPageMeta(r, PageMeta{
 				CanonicalPath: "/",
+				OGTitle:       BrandingFromContext(r.Context()).AppName + " | Dari Ruang Kelas ke Dunia Kerja",
 				Description:   "Belajar bersama praktisi " + BrandingFromContext(r.Context()).OrgName + " lewat kursus terstruktur, jadwal pelatihan, asesmen, dan sertifikat digital terverifikasi.",
 				JSONLD:        []any{OrganizationJSONLD(r.Context())},
 			})

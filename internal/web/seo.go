@@ -27,8 +27,13 @@ type PageMeta struct {
 	CanonicalPath string
 	// Description falls back to a site-wide sentence when empty.
 	Description string
+	// OGTitle overrides the social preview title when the browser tab title is
+	// too generic (for example "Beranda" on the homepage).
+	OGTitle string
 	// OGImageURL is absolute and falls back to the site image when empty.
 	OGImageURL string
+	// OGImageAlt describes the social preview image for accessibility and cards.
+	OGImageAlt string
 	// NoIndex keeps a public page out of search results while its links are
 	// still followed, e.g. a filtered catalog.
 	NoIndex bool
@@ -177,11 +182,40 @@ func resolvedMetaDescription(ctx context.Context) string {
 	return "Portal pembelajaran " + BrandingFromContext(ctx).OrgName + ": katalog kursus, jadwal pelatihan, asesmen, dan sertifikat digital yang dapat diverifikasi."
 }
 
+const (
+	defaultOGImagePath   = "/static/img/og-default.jpg"
+	defaultOGImageType   = "image/jpeg"
+	defaultOGImageWidth  = "1200"
+	defaultOGImageHeight = "630"
+)
+
+func resolvedOGTitle(ctx context.Context, pageTitle string) string {
+	if t := strings.TrimSpace(PageMetaFromContext(ctx).OGTitle); t != "" {
+		return t
+	}
+	return pageTitle + " | " + BrandingFromContext(ctx).AppName
+}
+
+func usesDefaultOGImage(ctx context.Context) bool {
+	return strings.TrimSpace(PageMetaFromContext(ctx).OGImageURL) == ""
+}
+
 func resolvedOGImage(ctx context.Context) string {
 	if img := strings.TrimSpace(PageMetaFromContext(ctx).OGImageURL); img != "" {
 		return img
 	}
-	return AbsoluteAssetURL(ctx, "/static/img/hero-workshop.jpg")
+	return AbsoluteAssetURL(ctx, defaultOGImagePath)
+}
+
+func resolvedOGImageAlt(ctx context.Context, pageTitle string) string {
+	if alt := strings.TrimSpace(PageMetaFromContext(ctx).OGImageAlt); alt != "" {
+		return alt
+	}
+	b := BrandingFromContext(ctx)
+	if usesDefaultOGImage(ctx) {
+		return b.AppName + " | " + b.OrgName
+	}
+	return pageTitle + " | " + b.AppName
 }
 
 // publicPageURL is the absolute address of a public page, or "" for any other
