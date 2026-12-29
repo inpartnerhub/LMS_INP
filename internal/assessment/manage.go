@@ -414,10 +414,10 @@ func (s *Service) ListResultsForManage(ctx context.Context, assessmentID int64, 
 		return Assessment{}, nil, err
 	}
 
-	const q = `
+	q := `
 		WITH standing AS (
 			SELECT aa.enrollment_id, MAX(aa.attempt_number) AS last_number,
-			       NOT ` + quizDoneSQL + `
+			       NOT ` + quizDoneSQL("aa.enrollment_id") + `
 			       AND NOT BOOL_OR(aa.status = 'in_progress')
 			       AND COUNT(*) >= a.max_attempts + (SELECT COUNT(*) FROM assessment_extra_attempts x
 			                                         WHERE x.assessment_id = a.id AND x.enrollment_id = aa.enrollment_id) AS exhausted
