@@ -152,7 +152,8 @@ templ SchedulesTablePartial(vm AdminSchedulesVM) {
 										<div class="text-xs text-inp-muted">
 											{ deliveryLabel(sc.DeliveryMode) }
 											if sc.LocationOrLink != "" {
-												&bull; <span class="break-all">{ sc.LocationOrLink }</span>
+												&bull;
+												@web.LinkifyText(sc.LocationOrLink)
 											}
 										</div>
 									</td>

@@ -353,10 +353,6 @@ func (h *Handler) renderPlayer(w http.ResponseWriter, r *http.Request, selectedL
 	for _, mod := range curriculum {
 		for i := range mod.Lessons {
 			les := mod.Lessons[i]
-			if selectedLessonID == 0 && activeLesson == nil {
-				activeLesson = &les
-				break
-			}
 			if selectedLessonID > 0 && les.ID == selectedLessonID {
 				activeLesson = &les
 				break
@@ -369,6 +365,20 @@ func (h *Handler) renderPlayer(w http.ResponseWriter, r *http.Request, selectedL
 	if selectedLessonID > 0 && activeLesson == nil {
 		web.Render(w, r, http.StatusNotFound, web.ErrorPage("404: Pelajaran Tidak Ditemukan", "Pelajaran tidak ditemukan atau belum dipublikasikan pada kursus ini.", fmt.Sprintf("/learn/courses/%d", courseID)))
 		return
+	}
+	lessonProgress := make(map[int64]string)
+	if h.progressReader != nil {
+		if lp, lpErr := h.progressReader.GetLessonProgressMap(r.Context(), enrollRow.ID); lpErr == nil {
+			lessonProgress = lp
+		} else {
+			slog.Warn("load lesson progress map failed", "enrollment_id", enrollRow.ID, "error", lpErr)
+		}
+	}
+	if selectedLessonID == 0 {
+		if resume := resumeLesson(curriculum, lessonProgress, enrollRow.Status == "completed"); resume != nil {
+			les := *resume
+			activeLesson = &les
+		}
 	}
 	// ListCurriculum intentionally omits body_markdown; load only the active lesson's body.
 	if activeLesson != nil {
@@ -386,18 +396,12 @@ func (h *Handler) renderPlayer(w http.ResponseWriter, r *http.Request, selectedL
 		embedURL = lesson.SafeVideoEmbedURL(activeLesson.VideoURL)
 	}
 
-	lessonProgress := make(map[int64]string)
 	var progressSnap CourseProgressSnapshot
 	if h.progressReader != nil {
 		if activeLesson != nil {
 			if visitErr := h.progressReader.RecordLessonVisit(r.Context(), enrollRow.ID, courseID, activeLesson.ID); visitErr != nil {
 				slog.Warn("record lesson visit failed", "enrollment_id", enrollRow.ID, "lesson_id", activeLesson.ID, "error", visitErr)
 			}
-		}
-		if lp, lpErr := h.progressReader.GetLessonProgressMap(r.Context(), enrollRow.ID); lpErr == nil {
-			lessonProgress = lp
-		} else {
-			slog.Warn("load lesson progress map failed", "enrollment_id", enrollRow.ID, "error", lpErr)
 		}
 		if snap, snapErr := h.progressReader.GetCourseProgressSnapshot(r.Context(), enrollRow.ID); snapErr == nil {
 			progressSnap = snap
@@ -419,6 +423,8 @@ func (h *Handler) renderPlayer(w http.ResponseWriter, r *http.Request, selectedL
 	switch r.URL.Query().Get("flash") {
 	case "completed":
 		flash = "Pelajaran ditandai selesai."
+	case "previous_completed":
+		flash = "Pelajaran sebelumnya ditandai selesai."
 	case "course_completed":
 		flash = "Selamat! Seluruh syarat kelulusan kursus telah terpenuhi dan kursus ditandai selesai."
 	}

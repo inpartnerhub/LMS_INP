@@ -15,6 +15,8 @@ var (
 	ErrAssessmentNotReady    = errors.New("asesmen belum siap dipublikasikan (wajib memiliki minimal 1 soal dengan tepat 1 jawaban benar)")
 	ErrLastQuestionPublished = errors.New("tidak dapat menghapus soal terakhir pada asesmen yang sedang dipublikasikan")
 	ErrMaxAttemptsReached    = errors.New("batas maksimal percobaan asesmen telah tercapai")
+	ErrAlreadyPassed         = errors.New("Anda sudah lulus asesmen ini, jadi tidak perlu mengulang")
+	ErrExtraAttemptNotNeeded = errors.New("percobaan tambahan hanya untuk peserta terdaftar yang semua percobaannya terpakai dan nilainya belum mencukupi")
 	ErrPrerequisitesNotMet   = errors.New("selesaikan seluruh materi wajib terlebih dahulu sebelum memulai evaluasi")
 	ErrAttemptExpired        = errors.New("waktu pengerjaan asesmen telah habis")
 	ErrAttemptClosed         = errors.New("percobaan asesmen sudah dikirim atau tidak lagi aktif")
@@ -100,6 +102,7 @@ type SaveQuestionInput struct {
 // ParticipantAttemptRow displays a learner's attempt in instructor/admin results view.
 type ParticipantAttemptRow struct {
 	AttemptID     int64
+	EnrollmentID  int64
 	UserID        int64
 	FullName      string
 	Email         string
@@ -111,6 +114,9 @@ type ParticipantAttemptRow struct {
 	Passed        *bool
 	StartedAt     time.Time
 	SubmittedAt   *time.Time
+	// CanGrantExtra is set on the latest attempt of a participant who has
+	// used every attempt without passing.
+	CanGrantExtra bool
 }
 
 // LearnerAttemptSummary summarizes a learner's past or ongoing attempt on the assessment overview page.
@@ -136,6 +142,9 @@ type LearnerAssessmentOverview struct {
 	Attempts                  []LearnerAttemptSummary
 	InProgressID              int64
 	AttemptsUsed              int
+	AttemptsAllowed           int // includes extra attempts granted
+	Done                      bool
+	Exhausted                 bool
 	CanStartNew               bool
 	RemainingTries            int
 	PrerequisitesMet          bool
@@ -206,9 +215,13 @@ type AttemptResultView struct {
 	Passed        bool
 	StartedAt     time.Time
 	SubmittedAt   time.Time
-	// AnswerKeyHidden is true while the learner still has attempts left;
-	// correct answers are withheld so review cannot be used to ace a retake.
+	// AnswerKeyHidden is true until the quiz is done, so a review can never
+	// be used to ace a later attempt.
 	AnswerKeyHidden bool
+	CanRetry        bool
+	InProgress      bool
+	Exhausted       bool
+	CourseCompleted bool
 	Reviews         []AnswerReview
 }
 

@@ -68,32 +68,18 @@ func enrollmentStatusLabel(s string) string {
 	}
 }
 
-type lessonNavLink struct {
-	ID    int64
-	Title string
-}
-
-func adjacentLessons(curriculum []lesson.CurriculumModule, activeID int64) (prev *lessonNavLink, next *lessonNavLink) {
-	var flat []lessonNavLink
-	for _, mod := range curriculum {
-		for _, l := range mod.Lessons {
-			flat = append(flat, lessonNavLink{ID: l.ID, Title: l.Title})
+// previousLesson returns the lesson before activeID in syllabus order.
+func previousLesson(curriculum []lesson.CurriculumModule, activeID int64) *lesson.Lesson {
+	var prev *lesson.Lesson
+	for m := range curriculum {
+		for i := range curriculum[m].Lessons {
+			if curriculum[m].Lessons[i].ID == activeID {
+				return prev
+			}
+			prev = &curriculum[m].Lessons[i]
 		}
 	}
-	for i, item := range flat {
-		if item.ID == activeID {
-			if i > 0 {
-				p := flat[i-1]
-				prev = &p
-			}
-			if i+1 < len(flat) {
-				n := flat[i+1]
-				next = &n
-			}
-			return prev, next
-		}
-	}
-	return nil, nil
+	return nil
 }
 
 templ AdminEnrollmentsPage(vm AdminEnrollmentsVM) {
@@ -613,16 +599,20 @@ func finalAssessments(assessments []CourseAssessmentItem, curriculum []lesson.Cu
 	return out
 }
 
-func nextAssessmentTarget(assessments []CourseAssessmentItem) *CourseAssessmentItem {
-	for i := range assessments {
-		if !assessments[i].HasPassed {
-			return &assessments[i]
-		}
+// quizStanding is the short status shown beside a quiz in the syllabus.
+func quizStanding(q CourseAssessmentItem) (label, class string) {
+	switch {
+	case q.HasInProgress:
+		return "Berjalan", "text-inp-gold-dark"
+	case q.HasPassed:
+		return "Lulus", "text-inp-success"
+	case q.AttemptsUsed >= q.MaxAttempts:
+		return "Percobaan habis", "text-inp-danger"
+	case q.AttemptsUsed > 0:
+		return "Belum cukup", "text-inp-danger"
+	default:
+		return "", ""
 	}
-	if len(assessments) > 0 {
-		return &assessments[0]
-	}
-	return nil
 }
 
 func lessonNumberMap(curriculum []lesson.CurriculumModule) map[int64]int {
@@ -711,8 +701,8 @@ templ LearningPlayerPage(vm PlayerVM) {
 					</div>
 				</header>
 				<div class="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-					<!-- Left module accordion rail (NetAcad-style) -->
-					<aside class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-inp-border bg-white">
+					<!-- Module accordion: left rail on wide screens, below the lesson on small ones -->
+					<aside id="silabus" class="order-2 lg:order-none scroll-mt-20 lg:col-span-4 border-t lg:border-t-0 lg:border-r border-inp-border bg-white">
 						<div class="lg:sticky lg:top-16 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto">
 							<div class="px-5 py-3 border-b border-inp-border flex items-center justify-between gap-2 bg-white">
 								<h2 class="text-sm font-bold text-inp-ink">Silabus</h2>
@@ -807,12 +797,8 @@ templ LearningPlayerPage(vm PlayerVM) {
 															}
 														</div>
 													</div>
-													if qa.HasPassed {
-														<span class="text-[11px] font-bold text-inp-success shrink-0">Lulus</span>
-													} else if qa.HasInProgress {
-														<span class="text-[11px] font-bold text-inp-gold-dark shrink-0">Berjalan</span>
-													} else if qa.AttemptsUsed > 0 {
-														<span class="text-[11px] font-bold text-inp-danger shrink-0">Belum cukup</span>
+													if label, class := quizStanding(qa); label != "" {
+														<span class={ "text-[11px] font-bold shrink-0", class }>{ label }</span>
 													}
 												</a>
 											}
@@ -845,12 +831,8 @@ templ LearningPlayerPage(vm PlayerVM) {
 												<div class="flex-1 min-w-0">
 													<div class="flex items-center justify-between gap-2">
 														<span class="font-medium text-[13px] text-inp-ink truncate">{ a.Title }</span>
-														if a.HasPassed {
-															<span class="text-[11px] font-bold text-inp-success shrink-0">Lulus</span>
-														} else if a.HasInProgress {
-															<span class="text-[11px] font-bold text-inp-gold-dark shrink-0">Berjalan</span>
-														} else if a.AttemptsUsed > 0 {
-															<span class="text-[11px] font-bold text-inp-danger shrink-0">Belum cukup</span>
+														if label, class := quizStanding(a); label != "" {
+															<span class={ "text-[11px] font-bold shrink-0", class }>{ label }</span>
 														}
 													</div>
 													<div class="text-[11px] text-inp-muted inp-tabular">
@@ -895,7 +877,9 @@ templ LearningPlayerPage(vm PlayerVM) {
 												<div class="font-semibold text-inp-ink">{ sc.Title }</div>
 												<div class="text-inp-muted mt-0.5">{ web.DateTimeID(sc.StartsAt) }</div>
 												if sc.LocationOrLink != "" {
-													<div class="text-inp-muted truncate mt-0.5">{ sc.LocationOrLink }</div>
+													<div class="text-inp-muted mt-0.5">
+														@web.LinkifyText(sc.LocationOrLink)
+													</div>
 												}
 											</div>
 										}
@@ -905,15 +889,16 @@ templ LearningPlayerPage(vm PlayerVM) {
 						</div>
 					</aside>
 					<!-- Right reading & media stage -->
-					<section class="lg:col-span-8 min-w-0 bg-white flex flex-col">
+					<section class="order-1 lg:order-none lg:col-span-8 min-w-0 bg-white flex flex-col">
 						if vm.ActiveLesson == nil {
 							<div class="py-16 px-8 text-center text-sm text-inp-muted">
 								Belum ada pelajaran yang tersedia pada kursus ini.
 							</div>
 						} else {
-							{{ prevLesson, nextLesson := adjacentLessons(vm.Curriculum, vm.ActiveLesson.ID) }}
+							{{ prevLesson := previousLesson(vm.Curriculum, vm.ActiveLesson.ID) }}
 							{{ activeKind := lessonKind(*vm.ActiveLesson) }}
 							<article class="flex-1 flex flex-col px-6 py-7 sm:px-9 sm:py-8 lg:px-11 lg:py-9">
+								<a href="#silabus" class="lg:hidden self-start -mt-3 mb-1 inline-flex items-center min-h-[44px] text-sm font-bold text-inp-blue hover:text-inp-blue-dark underline underline-offset-4">Lihat silabus</a>
 								<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-inp-muted">
 									<span class="inp-mono font-semibold text-inp-blue inp-tabular">{ fmt.Sprintf("Pelajaran %02d", lessonNums[vm.ActiveLesson.ID]) }</span>
 									<span class="text-inp-border-alt" aria-hidden="true">&middot;</span>
@@ -997,7 +982,8 @@ templ LearningPlayerPage(vm PlayerVM) {
 														></iframe>
 													</div>
 													<figcaption class="text-xs text-inp-muted">
-														Dokumen ditinjau langsung di browser.
+														<a href={ templ.SafeURL(fmt.Sprintf("/materials/%d/view", mat.ID)) } target="_blank" rel="noopener" class="inline-flex items-center min-h-[44px] mr-2 text-sm font-bold text-inp-blue hover:text-inp-blue-dark underline underline-offset-4">Buka di tab baru</a>
+														Pakai tautan ini bila dokumen tidak tampil di ponsel Anda.
 														if !downloadUnlocked {
 															<span> Unduhan akan terbuka setelah seluruh materi wajib selesai.</span>
 														}
@@ -1052,61 +1038,61 @@ templ LearningPlayerPage(vm PlayerVM) {
 											<span>Pelajaran selesai</span>
 										</span>
 									} else {
-										<form method="post" action={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/lessons/%d/complete", vm.Course.ID, vm.ActiveLesson.ID)) }>
+										{{ afterThis := vm.nextStep(true) }}
+										<form method="post" action={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/lessons/%d/complete", vm.Course.ID, vm.ActiveLesson.ID)) } data-submit-once>
 											<input type="hidden" name="csrf_token" value={ web.CSRFTokenFromContext(ctx) }/>
+											if afterThis != nil {
+												<input type="hidden" name={ afterThis.formField() } value={ fmt.Sprintf("%d", afterThis.ID) }/>
+											}
 											<button type="submit" class="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-lg bg-inp-success hover:opacity-90 text-white text-sm font-bold transition-opacity">
-												<span>Tandai selesai</span>
+												if afterThis != nil {
+													Selesai dan lanjut
+												} else {
+													Tandai selesai
+												}
 											</button>
 										</form>
 									}
 								</div>
-								{{ nextQuiz := nextAssessmentTarget(vm.Assessments) }}
-								if prevLesson != nil || nextLesson != nil || nextQuiz != nil || isDone {
-									<div class="flex flex-wrap items-center gap-3">
-										if prevLesson != nil {
-											<a
-												href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/lessons/%d", vm.Course.ID, prevLesson.ID)) }
-												class="inline-flex items-center gap-2 min-h-[44px] px-3 text-sm font-bold text-inp-body hover:text-inp-ink transition-colors"
-												title={ prevLesson.Title }
-											>
-												<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" class="w-4 h-4" aria-hidden="true">
-													<path stroke-linecap="round" stroke-linejoin="round" d="M12.667 8H3.333m0 0L7.333 4m-4 4 4 4"></path>
-												</svg>
-												<span>Sebelumnya</span>
-											</a>
-										}
-										if nextLesson != nil {
-											<a
-												href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/lessons/%d", vm.Course.ID, nextLesson.ID)) }
-												class="inline-flex items-center justify-center gap-2.5 min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors"
-												title={ nextLesson.Title }
-											>
-												<span>Materi berikutnya</span>
-												<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" class="w-4 h-4" aria-hidden="true">
-													<path stroke-linecap="round" stroke-linejoin="round" d="M3.333 8h9.334m0 0L8.667 4m4 4l-4 4"></path>
-												</svg>
-											</a>
-										} else if nextQuiz != nil {
-											<a
-												href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/assessments/%d", vm.Course.ID, nextQuiz.ID)) }
-												class="inline-flex items-center justify-center gap-2.5 min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors"
-												title={ nextQuiz.Title }
-											>
-												<span>Lanjut ke evaluasi</span>
-												<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" class="w-4 h-4" aria-hidden="true">
-													<path stroke-linecap="round" stroke-linejoin="round" d="M3.333 8h9.334m0 0L8.667 4m4 4l-4 4"></path>
-												</svg>
-											</a>
-										} else if isDone {
-											<a
-												href="/my-certificates"
-												class="inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors"
-											>
-												Lihat sertifikat
-											</a>
-										}
-									</div>
-								}
+								{{ step := vm.nextStep(false) }}
+								{{ lessonDone := vm.LessonProgress[vm.ActiveLesson.ID] == "completed" }}
+								<div class="flex flex-wrap items-center gap-3">
+									if prevLesson != nil {
+										<a
+											href={ templ.SafeURL(fmt.Sprintf("/learn/courses/%d/lessons/%d", vm.Course.ID, prevLesson.ID)) }
+											class="inline-flex items-center gap-2 min-h-[44px] px-3 text-sm font-bold text-inp-body hover:text-inp-ink transition-colors"
+											title={ prevLesson.Title }
+										>
+											<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" class="w-4 h-4" aria-hidden="true">
+												<path stroke-linecap="round" stroke-linejoin="round" d="M12.667 8H3.333m0 0L7.333 4m-4 4 4 4"></path>
+											</svg>
+											<span>Sebelumnya</span>
+										</a>
+									}
+									if step != nil {
+										<a
+											href={ templ.SafeURL(step.url(vm.Course.ID)) }
+											class={
+												"inline-flex items-center justify-center gap-2.5 min-h-[44px] text-sm font-bold transition-colors",
+												templ.KV("px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white", lessonDone),
+												templ.KV("px-3 text-inp-body hover:text-inp-ink", !lessonDone),
+											}
+											title={ step.Title }
+										>
+											<span>{ step.Label }</span>
+											<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" class="w-4 h-4" aria-hidden="true">
+												<path stroke-linecap="round" stroke-linejoin="round" d="M3.333 8h9.334m0 0L8.667 4m4 4l-4 4"></path>
+											</svg>
+										</a>
+									} else if isDone {
+										<a
+											href="/my-certificates"
+											class="inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-inp-blue hover:bg-inp-blue-dark text-white text-sm font-bold transition-colors"
+										>
+											Lihat sertifikat
+										</a>
+									}
+								</div>
 							</div>
 						</article>
 					}

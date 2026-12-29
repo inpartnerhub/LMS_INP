@@ -16,19 +16,24 @@ import (
 // ListLearnerAssessments implements enrollment.AssessmentReader for the learning player sidebar.
 func (s *Service) ListLearnerAssessments(ctx context.Context, enrollmentID, courseID int64) ([]enrollment.CourseAssessmentItem, error) {
 	const q = `
-		SELECT a.id, a.module_id, a.title, a.is_required, a.time_limit_minutes, a.max_attempts, a.passing_score::float8,
+		SELECT a.id, a.module_id, a.title, a.is_required, a.time_limit_minutes,
+		       a.max_attempts + (SELECT COUNT(*) FROM assessment_extra_attempts x
+		                         WHERE x.assessment_id = a.id AND x.enrollment_id = $1)::int,
+		       a.passing_score::float8,
 		       COUNT(aa.id)::int AS attempts_used,
 		       MAX(aa.percentage) FILTER (WHERE aa.status = 'submitted')::float8 AS best_pct,
 		       BOOL_OR(COALESCE(aa.passed, FALSE)) FILTER (WHERE aa.status = 'submitted') AS has_passed,
-		       COALESCE(MAX(aa.id) FILTER (WHERE aa.status = 'in_progress' AND aa.expires_at > NOW()), 0)::bigint AS in_progress_id
+		       COALESCE(MAX(aa.id) FILTER (WHERE aa.status = 'in_progress' AND aa.expires_at > NOW()), 0)::bigint AS in_progress_id,
+		       ` + quizDoneSQL + `
 		FROM assessments a
+		JOIN courses c ON c.id = a.course_id
 		LEFT JOIN assessment_attempts aa ON aa.assessment_id = a.id AND aa.enrollment_id = $1
 		WHERE a.course_id = $2
 		  AND (a.is_published = TRUE OR EXISTS (
 		      SELECT 1 FROM assessment_attempts ip
 		      WHERE ip.assessment_id = a.id AND ip.enrollment_id = $1
 		        AND ip.status = 'in_progress' AND ip.expires_at > NOW()))
-		GROUP BY a.id
+		GROUP BY a.id, c.id
 		ORDER BY a.created_at ASC, a.id ASC
 	`
 	rows, err := s.pool.Query(ctx, q, enrollmentID, courseID)
@@ -43,7 +48,7 @@ func (s *Service) ListLearnerAssessments(ctx context.Context, enrollmentID, cour
 		var hasPassed *bool
 		if err := rows.Scan(
 			&it.ID, &it.ModuleID, &it.Title, &it.IsRequired, &it.TimeLimitMinutes, &it.MaxAttempts, &it.PassingScore,
-			&it.AttemptsUsed, &it.BestPercentage, &hasPassed, &it.InProgressID,
+			&it.AttemptsUsed, &it.BestPercentage, &hasPassed, &it.InProgressID, &it.Done,
 		); err != nil {
 			return nil, fmt.Errorf("scan learner assessment item: %w", err)
 		}
@@ -148,10 +153,9 @@ func (s *Service) GetOverviewForLearner(ctx context.Context, userID, courseID, a
 		return LearnerAssessmentOverview{}, err
 	}
 
-	used := len(attempts)
-	remaining := a.MaxAttempts - used
-	if remaining < 0 {
-		remaining = 0
+	quota, err := loadAttemptQuota(ctx, s.pool, assessmentID, enrollmentID)
+	if err != nil {
+		return LearnerAssessmentOverview{}, err
 	}
 
 	prereqMet, totalMandatory, remainingMandatory, err := checkMandatoryLessonsPrerequisite(ctx, s.pool, enrollmentID, courseID, a.ModuleID)
@@ -166,9 +170,12 @@ func (s *Service) GetOverviewForLearner(ctx context.Context, userID, courseID, a
 		Assessment:                a,
 		Attempts:                  attempts,
 		InProgressID:              inProgressID,
-		AttemptsUsed:              used,
-		CanStartNew:               prereqMet && inProgressID == 0 && used < a.MaxAttempts && a.QuestionCount > 0,
-		RemainingTries:            remaining,
+		AttemptsUsed:              quota.Used,
+		AttemptsAllowed:           quota.Allowed,
+		Done:                      quota.Done,
+		Exhausted:                 quota.exhausted(),
+		CanStartNew:               prereqMet && quota.canStart() && a.QuestionCount > 0,
+		RemainingTries:            quota.remaining(),
 		PrerequisitesMet:          prereqMet,
 		RemainingMandatoryLessons: remainingMandatory,
 		TotalMandatoryLessons:     totalMandatory,
@@ -225,7 +232,7 @@ func checkMandatoryLessonsPrerequisite(ctx context.Context, q prereqQuerier, enr
 	return remaining == 0, totalMandatory, remaining, nil
 }
 
-// StartAttempt resumes an active attempt or creates a new timed attempt within max_attempts.
+// StartAttempt resumes an active attempt or creates a new timed attempt within the learner's quota.
 func (s *Service) StartAttempt(ctx context.Context, userID, courseID, assessmentID int64, ip string) (int64, error) {
 	var attemptID int64
 
@@ -255,17 +262,16 @@ func (s *Service) StartAttempt(ctx context.Context, userID, courseID, assessment
 
 		var (
 			timeLimit   int
-			maxAttempts int
 			isPublished bool
 			moduleID    *int64
 		)
 		const assessQ = `
-			SELECT time_limit_minutes, max_attempts, is_published, module_id
+			SELECT time_limit_minutes, is_published, module_id
 			FROM assessments
 			WHERE id = $1 AND course_id = $2
 			FOR SHARE
 		`
-		if err := tx.QueryRow(ctx, assessQ, assessmentID, courseID).Scan(&timeLimit, &maxAttempts, &isPublished, &moduleID); err != nil {
+		if err := tx.QueryRow(ctx, assessQ, assessmentID, courseID).Scan(&timeLimit, &isPublished, &moduleID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -280,7 +286,7 @@ func (s *Service) StartAttempt(ctx context.Context, userID, courseID, assessment
 		}
 
 		// Auto-submit stale attempts from their drafts before checking
-		// active resume or max_attempts, so expiry never loses answers.
+		// active resume or the quota, so expiry never loses answers.
 		staleRows, err := tx.Query(ctx, `
 			SELECT id FROM assessment_attempts
 			WHERE assessment_id = $1 AND enrollment_id = $2
@@ -331,20 +337,26 @@ func (s *Service) StartAttempt(ctx context.Context, userID, courseID, assessment
 			return ErrPrerequisitesNotMet
 		}
 
-		// The limit is on the COUNT of attempts (matching the overview's
-		// AttemptsUsed), not MAX(attempt_number): a deleted attempt
-		// leaves a numbering gap that must not eat a remaining try.
-		// The new attempt_number still continues from MAX to stay unique.
-		var usedCount, lastNum int
+		quota, err := loadAttemptQuota(ctx, tx, assessmentID, enrollmentID)
+		if err != nil {
+			return err
+		}
+		if quota.Done {
+			return ErrAlreadyPassed
+		}
+		if quota.Used >= quota.Allowed {
+			return ErrMaxAttemptsReached
+		}
+
+		// Attempt numbers continue from MAX, not COUNT: a deleted attempt
+		// leaves a gap and the number must stay unique.
+		var lastNum int
 		if err := tx.QueryRow(ctx, `
-			SELECT COUNT(*)::int, COALESCE(MAX(attempt_number), 0)::int
+			SELECT COALESCE(MAX(attempt_number), 0)::int
 			FROM assessment_attempts
 			WHERE assessment_id = $1 AND enrollment_id = $2
-		`, assessmentID, enrollmentID).Scan(&usedCount, &lastNum); err != nil {
-			return fmt.Errorf("count prior attempts: %w", err)
-		}
-		if usedCount >= maxAttempts {
-			return ErrMaxAttemptsReached
+		`, assessmentID, enrollmentID).Scan(&lastNum); err != nil {
+			return fmt.Errorf("find last attempt number: %w", err)
 		}
 
 		const insQ = `

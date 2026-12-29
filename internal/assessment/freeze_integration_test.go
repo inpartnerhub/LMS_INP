@@ -161,6 +161,6 @@ func TestAssessmentFreezeAndAnswerKeyHiding(t *testing.T) {
 		t.Fatalf("get second result: %v", err)
 	}
 	if res2.AnswerKeyHidden || len(res2.Reviews) != 1 || res2.Reviews[0].CorrectOptionText != "Jakarta" {
-		t.Fatalf("answer key must be shown once attempts are exhausted: %+v", res2)
+		t.Fatalf("answer key must be shown once the quiz is passed: %+v", res2)
 	}
 }
