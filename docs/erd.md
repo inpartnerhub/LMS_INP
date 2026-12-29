@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD) & Spesifikasi Skema Database — INPARTNER LMS
 
-Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS** (**24 tabel**: 18 entitas inti PRD + 6 tabel pendukung teknis, termasuk `assessment_answer_drafts` dari migration `00004`; skema saat ini sampai migration `00013` (indeks performa), mencakup `audit_logs.hash_version`, trigger `TRUNCATE` append-only, constraint `chk_assessment_attempts_score_range`, `chk_sessions_expiry_after_creation`, dan `users.avatar_storage_key`). Seluruh PK menggunakan `BIGINT GENERATED ALWAYS AS IDENTITY` kecuali tabel lookup/konfigurasi dengan primary key alami (`certificate_sequences.year`, `system_settings.key`, serta composite PK pada `user_roles` dan `course_instructors`).
+Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS** (**28 tabel**: 18 entitas inti PRD + 10 tabel pendukung teknis, termasuk `assessment_answer_drafts` dari migration `00004`; skema saat ini sampai migration `00015` (`user_identities`), mencakup `audit_logs.hash_version`, trigger `TRUNCATE` append-only, constraint `chk_assessment_attempts_score_range`, `chk_sessions_expiry_after_creation`, dan `users.avatar_storage_key`). Seluruh PK menggunakan `BIGINT GENERATED ALWAYS AS IDENTITY` kecuali tabel lookup/konfigurasi dengan primary key alami (`certificate_sequences.year`, `system_settings.key`, serta composite PK pada `user_roles` dan `course_instructors`).
 
 ---
 
@@ -32,6 +32,10 @@ Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS**
 | +4 | *Penomoran Sertifikat Tahunan* | `certificate_sequences` | Counter tahunan bebas race condition (`INP/CERT/YYYY/00001`) |
 | +5 | *Konfigurasi Aplikasi* | `system_settings` | Nama organisasi, prefix nomor sertifikat, penandatangan, batas upload |
 | +6 | *Autosave Jawaban Asesmen* | `assessment_answer_drafts` | Draft jawaban per attempt+soal, di-grading server saat submit/auto-submit expiry (migration `00004`) |
+| +7 | *MFA TOTP* | `user_mfa` | Secret TOTP terenkripsi per pengguna (migration `00014`) |
+| +8 | *Kode Pemulihan MFA* | `user_mfa_recovery_codes` | Hash kode pemulihan sekali pakai (migration `00014`) |
+| +9 | *Langkah Kedua Login* | `mfa_challenges` | Token challenge MFA berumur pendek (migration `00014`) |
+| +10 | *Login Google* | `user_identities` | Akun Google yang terhubung ke pengguna (migration `00015`) |
 
 ---
 
@@ -40,6 +44,7 @@ Dokumen ini merupakan spesifikasi final skema PostgreSQL untuk **INPARTNER LMS**
 ```mermaid
 erDiagram
     users ||--o{ sessions : has
+    users ||--o{ user_identities : links
     users ||--o{ user_roles : assigned
     roles ||--o{ user_roles : grants
     users ||--o{ registration_requests : submits
@@ -380,6 +385,18 @@ erDiagram
 - **Indeks:**
   - `idx_sessions_user_active (user_id) WHERE revoked_at IS NULL` — mempercepat pencabutan seluruh session aktif saat user di-suspend atau ganti password.
   - `idx_sessions_expires_at (expires_at)` — pembersihan periodik session kadaluarsa.
+
+#### `user_identities` (migration `00015`)
+- **PK:** `id BIGINT GENERATED ALWAYS AS IDENTITY`
+- **Kolom:**
+  - `user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE`
+  - `provider TEXT NOT NULL CHECK (provider IN ('google'))`
+  - `subject TEXT NOT NULL` — ID akun yang tetap dari provider (`sub`), 1 sampai 255 karakter; satu-satunya kunci untuk mengenali akun
+  - `email TEXT NOT NULL DEFAULT ''` — email Google saat dihubungkan, hanya untuk ditampilkan; tidak pernah dipakai mencari akun
+  - `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- **Constraint:**
+  - `uq_user_identities_provider_subject UNIQUE (provider, subject)` — satu akun Google hanya untuk satu pengguna.
+  - `uq_user_identities_user_provider UNIQUE (user_id, provider)` — satu pengguna paling banyak satu akun Google.
 
 ### 3.3 `roles` & `user_roles`
 - **`roles`:**
