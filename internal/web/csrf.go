@@ -44,6 +44,12 @@ func CSRFMiddleware(isProd bool, uploadAuthorizer ...UploadAuthorizer) func(http
 				return
 			}
 			isSafe := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
+			if isSafe && isCourseImagePath(r.URL.Path) {
+				// Thumbnail reads never render forms, so skip minting an
+				// anonymous CSRF cookie that would block CDN/proxy caching.
+				next.ServeHTTP(w, r)
+				return
+			}
 
 			if !isSafe {
 				if err := crossOrigin.Check(r); err != nil {

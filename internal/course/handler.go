@@ -94,6 +94,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/courses", h.catalog)
 	r.Get("/courses/{slug}", h.detail)
 	r.Get("/courses/{id}/thumbnail", h.serveThumbnail)
+	r.Head("/courses/{id}/thumbnail", h.serveThumbnail)
 
 	r.Group(func(admin chi.Router) {
 		admin.Use(web.RequireRole(web.RoleSuperAdmin, web.RoleLearningAdmin))
@@ -389,6 +390,10 @@ func (h *Handler) serveThumbnail(w http.ResponseWriter, r *http.Request) {
 		contentType = "image/webp"
 	}
 	hdr.Set("Content-Type", contentType)
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	if _, err := io.Copy(w, f); err != nil {
 		slog.Error("stream course thumbnail failed", "course_id", courseID, "error", err)
 	}
