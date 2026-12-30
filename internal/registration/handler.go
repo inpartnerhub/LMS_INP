@@ -15,18 +15,40 @@ import (
 
 // Handler serves public external registration and admin registration approval routes.
 type Handler struct {
-	svc         *Service
+	svc *Service
+	// rateLimiter caps registrations per IP+email.
 	rateLimiter *web.RateLimiter
+	// ipLimiter caps registrations per IP, whatever the email.
+	ipLimiter *web.RateLimiter
 }
 
-// NewHandler constructs a registration Handler. A nil rateLimiter gets a
-// fail-safe default so public registration is never left unbounded: every
-// submission runs Argon2id (64 MiB) and creates an approval-queue entry.
+// registerIPAttempts bounds registrations per IP in registerIPWindow. It is
+// deliberately much looser than the IP+email limit: one office, class or
+// provider gateway shares a public IP, and a whole class signs up within the
+// same hour.
+const (
+	registerIPAttempts = 100
+	registerIPWindow   = time.Hour
+)
+
+// NewHandler constructs a registration Handler. rateLimiter bounds attempts
+// per IP+email; nil gets a fail-safe default so public registration is never
+// left unbounded: every submission runs Argon2id (64 MiB) and creates an
+// approval-queue entry.
 func NewHandler(svc *Service, rateLimiter *web.RateLimiter) *Handler {
 	if rateLimiter == nil {
 		rateLimiter = web.NewRateLimiter(10, time.Hour)
 	}
-	return &Handler{svc: svc, rateLimiter: rateLimiter}
+	return &Handler{
+		svc:         svc,
+		rateLimiter: rateLimiter,
+		ipLimiter:   web.NewRateLimiter(registerIPAttempts, registerIPWindow),
+	}
+}
+
+// IPLimiter returns the per-IP registration limiter so the server can run periodic cleanup.
+func (h *Handler) IPLimiter() *web.RateLimiter {
+	return h.ipLimiter
 }
 
 // RegisterRoutes mounts public and admin registration routes onto r.
@@ -69,7 +91,9 @@ func (h *Handler) submitRegister(w http.ResponseWriter, r *http.Request) {
 	// Bound public registration attempts per IP and per IP+email before any
 	// Argon2id hashing or database work. Never per email alone: that would
 	// let an attacker lock a victim's email out of registration entirely.
-	// TryAcquire reserves quota atomically for concurrent bursts.
+	// TryAcquire reserves quota atomically for concurrent bursts. The IP+email
+	// limit goes first, so retrying one blocked email does not use up the IP
+	// quota shared by everyone behind the same address.
 	ip := web.ClientIP(r)
 	ipKey := "register-ip:" + web.RateLimitIP(ip)
 	emailForKey := strings.ToLower(strings.TrimSpace(in.Email))
@@ -77,16 +101,16 @@ func (h *Handler) submitRegister(w http.ResponseWriter, r *http.Request) {
 		emailForKey = emailForKey[:254]
 	}
 	emailKey := "register-ipemail:" + web.RateLimitIP(ip) + ":" + emailForKey
-	if !h.rateLimiter.TryAcquire(ipKey) {
-		w.Header().Set("Retry-After", strconv.Itoa(int(h.rateLimiter.RetryAfter(ipKey).Seconds())+1))
+	if emailForKey != "" && !h.rateLimiter.TryAcquire(emailKey) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(h.rateLimiter.RetryAfter(emailKey).Seconds())+1))
 		in.Password = ""
 		in.PasswordConfirm = ""
 		web.Render(w, r, http.StatusTooManyRequests, RegisterPage(in,
 			"Terlalu banyak percobaan pendaftaran. Silakan tunggu beberapa saat sebelum mencoba lagi.", false))
 		return
 	}
-	if emailForKey != "" && !h.rateLimiter.TryAcquire(emailKey) {
-		w.Header().Set("Retry-After", strconv.Itoa(int(h.rateLimiter.RetryAfter(emailKey).Seconds())+1))
+	if !h.ipLimiter.TryAcquire(ipKey) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(h.ipLimiter.RetryAfter(ipKey).Seconds())+1))
 		in.Password = ""
 		in.PasswordConfirm = ""
 		web.Render(w, r, http.StatusTooManyRequests, RegisterPage(in,
