@@ -65,6 +65,7 @@ type Config struct {
 	TrustedProxies              []netip.Prefix
 	MFAEncryptionKey            []byte
 	GoogleClientID              string
+	GoogleSiteVerification      string
 	GoogleClientSecret          string
 	SeedAdminEmail              string
 	SeedAdminName               string
@@ -205,6 +206,7 @@ func LoadFromEnv(getenv func(string) string) (Config, error) {
 	}
 	cfg.MFAEncryptionKey = mfaKey
 
+	cfg.GoogleSiteVerification = strings.TrimSpace(getenv("GOOGLE_SITE_VERIFICATION"))
 	cfg.GoogleClientID = strings.TrimSpace(getenv("GOOGLE_CLIENT_ID"))
 	cfg.GoogleClientSecret = strings.TrimSpace(getenv("GOOGLE_CLIENT_SECRET"))
 	if (cfg.GoogleClientID == "") != (cfg.GoogleClientSecret == "") {

@@ -367,3 +367,70 @@ func TestOrganizationJSONLDMatchesContactPage(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleSiteVerificationOnlyOnHomepage(t *testing.T) {
+	const name = `name="google-site-verification"`
+	h := NewRouter(Dependencies{BaseURL: testBaseURL, GoogleSiteVerification: `kode"uji`})
+	if body := serve(h, http.MethodGet, "/").Body.String(); !strings.Contains(body, `<meta name="google-site-verification" content="kode&#34;uji">`) {
+		t.Error("homepage lacks the escaped verification token")
+	}
+	if strings.Contains(serve(h, http.MethodGet, "/about").Body.String(), name) {
+		t.Error("the token is only needed on the homepage")
+	}
+	if strings.Contains(serve(NewRouter(Dependencies{BaseURL: testBaseURL}), http.MethodGet, "/").Body.String(), name) {
+		t.Error("an unset token must not leave an empty tag")
+	}
+}
+
+func TestHomepageNamesTheSite(t *testing.T) {
+	body := serve(NewRouter(Dependencies{BaseURL: testBaseURL}), http.MethodGet, "/").Body.String()
+	_, rest, _ := strings.Cut(body, jsonLDOpen)
+	raw, _, _ := strings.Cut(rest, "</script>")
+	var site struct {
+		Type string `json:"@type"`
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	}
+	if err := json.Unmarshal([]byte(raw), &site); err != nil {
+		t.Fatal(err)
+	}
+	if site.Type != "WebSite" || site.Name == "" || site.URL != testBaseURL+"/" {
+		t.Errorf("first homepage JSON-LD = %s", raw)
+	}
+}
+
+func TestRootIcons(t *testing.T) {
+	h := NewRouter(Dependencies{})
+	for path, magic := range map[string]string{"/favicon.ico": "\x00\x00\x01\x00", "/apple-touch-icon.png": "\x89PNG"} {
+		rec := serve(h, http.MethodGet, path)
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), magic) || !strings.HasPrefix(rec.Header().Get("Content-Type"), "image/") {
+			t.Errorf("GET %s = %d %s", path, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if rec := serve(h, http.MethodHead, path); rec.Code != http.StatusOK {
+			t.Errorf("HEAD %s = %d", path, rec.Code)
+		}
+	}
+}
+
+func TestTrailingSlashRedirects(t *testing.T) {
+	h := NewRouter(Dependencies{})
+	for path, want := range map[string]string{
+		"/courses/":            "/courses",
+		"/about/?utm_source=x": "/about?utm_source=x",
+		"/courses/excel-101/":  "/courses/excel-101",
+	} {
+		rec := serve(h, http.MethodGet, path)
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != want {
+			t.Errorf("GET %s = %d %q, want 301 %q", path, rec.Code, rec.Header().Get("Location"), want)
+		}
+	}
+	// None of these may leave the site or hide a missing page.
+	for _, path := range []string{"//evil.test/", "/%5Cevil.test/", "/courses//evil.test/", "/courses/..%2F/", "/tidak-ada/", "/courses//"} {
+		if rec := serve(h, http.MethodGet, path); rec.Code != http.StatusNotFound || rec.Header().Get("Location") != "" {
+			t.Errorf("GET %s = %d %q, want 404", path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if rec := serve(h, http.MethodPost, "/courses/"); rec.Code == http.StatusMovedPermanently {
+		t.Error("a POST must not be redirected")
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,8 +28,8 @@ type PageMeta struct {
 	CanonicalPath string
 	// Description falls back to a site-wide sentence when empty.
 	Description string
-	// OGTitle overrides the social preview title when the browser tab title is
-	// too generic (for example "Beranda" on the homepage).
+	// OGTitle overrides the social preview title, which is the browser tab
+	// title otherwise.
 	OGTitle string
 	// OGImageURL is absolute and falls back to the site image when empty.
 	OGImageURL string
@@ -38,6 +39,9 @@ type PageMeta struct {
 	// still followed, e.g. a filtered catalog.
 	NoIndex bool
 	JSONLD  []any
+	// GoogleSiteVerification is the Search Console ownership token. Google
+	// only looks for it on the homepage.
+	GoogleSiteVerification string
 }
 
 // BreadcrumbItem represents one step in a schema.org BreadcrumbList.
@@ -84,6 +88,21 @@ func OrganizationJSONLD(ctx context.Context) map[string]any {
 		org["logo"] = logo
 	}
 	return org
+}
+
+// WebSiteJSONLD tells search engines which site name to show above results.
+// It belongs on the homepage only.
+func WebSiteJSONLD(ctx context.Context) map[string]any {
+	site := map[string]any{
+		"@context":   "https://schema.org",
+		"@type":      "WebSite",
+		"name":       BrandingFromContext(ctx).AppName,
+		"inLanguage": "id",
+	}
+	if home := AbsoluteURL(ctx, "/"); home != "" {
+		site["url"] = home
+	}
+	return site
 }
 
 // BreadcrumbJSONLD builds a schema.org BreadcrumbList that starts at the
@@ -243,6 +262,35 @@ func robotsDirective(ctx context.Context) string {
 	default:
 		return "noindex, nofollow"
 	}
+}
+
+// rootIcon serves an embedded icon at the fixed root address that browsers,
+// crawlers and messengers request without reading the page.
+func rootIcon(assetPath string) http.HandlerFunc {
+	static := StaticHandler()
+	return func(w http.ResponseWriter, r *http.Request) {
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = assetPath
+		static.ServeHTTP(w, r2)
+	}
+}
+
+// publicPathWithoutSlash returns the address of a public page that was opened
+// with a trailing slash. Only known public pages qualify: trimming any path
+// could turn "//host/" into a redirect to another site.
+func publicPathWithoutSlash(path string) (string, bool) {
+	trimmed, ok := strings.CutSuffix(path, "/")
+	if !ok || trimmed == "" {
+		return "", false
+	}
+	if slices.Contains(staticSitemapPaths, trimmed) {
+		return trimmed, true
+	}
+	slug, ok := strings.CutPrefix(trimmed, "/courses/")
+	if !ok || slug == "" || strings.Trim(slug, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+		return "", false
+	}
+	return trimmed, true
 }
 
 // SitemapCourse identifies a publicly indexable course for /sitemap.xml.

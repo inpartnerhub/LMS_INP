@@ -159,3 +159,24 @@ func TestInternalCourseStaysOutOfSearch(t *testing.T) {
 		}
 	}
 }
+
+// Sample courses are shown on the site but must not reach search results. A
+// real course that merely mentions "demo" is not affected.
+func TestDemoCourseStaysOutOfSearch(t *testing.T) {
+	ctx := web.WithBaseURL(t.Context(), seoBaseURL)
+	for slug, robots := range map[string]string{
+		"demo-excel":  "noindex, follow",
+		"excel-demo":  "index, follow",
+		"demografi":   "index, follow",
+		"excel-dasar": "index, follow",
+	} {
+		c := Course{Slug: slug, Title: "Excel", Summary: "Ringkasan", Audience: "all"}
+		head := renderWithMeta(t, ctx, coursePageMeta(ctx, c, nil), CatalogDetailPage(DetailVM{Course: c}))
+		if !strings.Contains(head, `<meta name="robots" content="`+robots+`">`) {
+			t.Errorf("%s: want robots %q", slug, robots)
+		}
+		if got, want := strings.Contains(head, "application/ld+json"), robots == "index, follow"; got != want {
+			t.Errorf("%s: JSON-LD present = %v, want %v", slug, got, want)
+		}
+	}
+}

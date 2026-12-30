@@ -136,7 +136,7 @@ func TestDynamicSiteBranding(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"Beranda | Akademi Mitra",
+		"<title>Pelatihan dan Kursus Profesional | Akademi Mitra</title>",
 		"Akademi",
 		"Mitra",
 		"PT Mitra Nusantara",

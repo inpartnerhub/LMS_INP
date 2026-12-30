@@ -171,6 +171,9 @@ func main() {
 		PublicAuthedLimiter: publicAuthedLimiter,
 		PublicImageLimiter:  publicImageLimiter,
 		HTTPMetrics:         httpMetrics,
+
+		GoogleSiteVerification: cfg.GoogleSiteVerification,
+
 		RegisterRoutes: func(r chi.Router) {
 			authHandler.RegisterRoutes(r)
 			regHandler.RegisterRoutes(r)

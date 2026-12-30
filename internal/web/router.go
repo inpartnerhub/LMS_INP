@@ -148,8 +148,10 @@ type Dependencies struct {
 	Branding        BrandingProvider
 	LandingCourses  LandingCourseProvider
 	SitemapCourses  SitemapCourseProvider
-	PublicSchedules PublicScheduleProvider
-	RegisterRoutes  func(r chi.Router)
+	// GoogleSiteVerification is the optional Search Console token.
+	GoogleSiteVerification string
+	PublicSchedules        PublicScheduleProvider
+	RegisterRoutes         func(r chi.Router)
 	// RegisterAPIRoutes mounts the JSON API in its own group with only
 	// session loading: no CSRF, no web password-change redirect, no
 	// branding — the API answers every failure as JSON itself.
@@ -195,6 +197,13 @@ func NewRouter(deps Dependencies) http.Handler {
 	sitemapXML := handleSitemapXML(deps.BaseURL, deps.SitemapCourses)
 	r.Get("/sitemap.xml", sitemapXML)
 	r.Head("/sitemap.xml", sitemapXML)
+	for route, asset := range map[string]string{
+		"/favicon.ico":          "/static/img/favicon.ico",
+		"/apple-touch-icon.png": "/static/img/apple-touch-icon.png",
+	} {
+		r.Get(route, rootIcon(asset))
+		r.Head(route, rootIcon(asset))
+	}
 
 	if deps.RegisterAPIRoutes != nil {
 		r.Group(func(apiRouter chi.Router) {
@@ -209,6 +218,13 @@ func NewRouter(deps Dependencies) http.Handler {
 		// only people browsing get the branded page.
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/static/") {
 			http.NotFound(w, r)
+			return
+		}
+		if target, ok := publicPathWithoutSlash(r.URL.Path); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
 			return
 		}
 		brandedNotFound.ServeHTTP(w, r)
@@ -246,7 +262,9 @@ func NewRouter(deps Dependencies) http.Handler {
 				CanonicalPath: "/",
 				OGTitle:       BrandingFromContext(r.Context()).AppName + " | Dari Ruang Kelas ke Dunia Kerja",
 				Description:   "Belajar bersama praktisi " + BrandingFromContext(r.Context()).OrgName + " lewat kursus terstruktur, jadwal pelatihan, asesmen, dan sertifikat digital terverifikasi.",
-				JSONLD:        []any{OrganizationJSONLD(r.Context())},
+				JSONLD:        []any{WebSiteJSONLD(r.Context()), OrganizationJSONLD(r.Context())},
+
+				GoogleSiteVerification: deps.GoogleSiteVerification,
 			})
 			Render(w, r, http.StatusOK, HomePage(showcase, schedules))
 		})
