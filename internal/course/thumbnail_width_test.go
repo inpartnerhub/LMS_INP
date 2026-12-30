@@ -39,3 +39,17 @@ func TestServeThumbnailAcceptsAdvertisedWidths(t *testing.T) {
 		t.Errorf("w=123: status %d, want 400", rec.Code)
 	}
 }
+
+func TestServeThumbnailRouteAllowsHead(t *testing.T) {
+	r := chi.NewRouter()
+	(&Handler{}).RegisterRoutes(r)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/courses/1/thumbnail?w=123", nil))
+	if rec.Code == http.StatusMethodNotAllowed {
+		t.Fatalf("HEAD /courses/1/thumbnail returned 405 Method Not Allowed")
+	}
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("HEAD /courses/1/thumbnail?w=123 status = %d, want 400", rec.Code)
+	}
+}

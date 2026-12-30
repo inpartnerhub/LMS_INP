@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
 type stubPinger struct {
@@ -783,5 +785,52 @@ func TestSafeErrorMessage(t *testing.T) {
 	}
 	if SafeErrorMessage(500, nil) != "" {
 		t.Error("nil error must give empty message")
+	}
+}
+
+func TestCourseThumbnailSkipsCSRFCookie(t *testing.T) {
+	h := NewRouter(Dependencies{
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		SessionCookieName: "inpartner_session",
+		IsProduction:      true,
+		DB:                stubPinger{},
+		RegisterRoutes: func(r chi.Router) {
+			thumb := func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "image/webp")
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				w.WriteHeader(http.StatusOK)
+			}
+			r.Get("/courses/{id}/thumbnail", thumb)
+			r.Head("/courses/{id}/thumbnail", thumb)
+			r.Post("/courses/{id}/thumbnail", func(w http.ResponseWriter, r *http.Request) {
+				t.Error("POST thumbnail bypassed CSRF middleware")
+				w.WriteHeader(http.StatusOK)
+			})
+		},
+	})
+
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, "/courses/24/thumbnail?v=abc&w=1200", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s thumbnail status = %d, want 200", method, rec.Code)
+		}
+		if cookies := rec.Result().Cookies(); len(cookies) != 0 {
+			t.Errorf("%s thumbnail unexpectedly set cookies: %+v", method, cookies)
+		}
+	}
+
+	// Mutating requests to the same path stay CSRF-protected.
+	postRec := httptest.NewRecorder()
+	h.ServeHTTP(postRec, httptest.NewRequest(http.MethodPost, "/courses/24/thumbnail", nil))
+	if postRec.Code != http.StatusForbidden {
+		t.Errorf("POST thumbnail status = %d, want 403", postRec.Code)
+	}
+
+	// Regular HTML pages still mint the anonymous CSRF cookie.
+	homeRec := httptest.NewRecorder()
+	h.ServeHTTP(homeRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if len(homeRec.Result().Cookies()) == 0 {
+		t.Error("GET / should still set anonymous CSRF cookie")
 	}
 }
