@@ -39,6 +39,7 @@ func TestListPublicSitemapCoursesOnlyListsPublicPublished(t *testing.T) {
 		{"internal", "published", "internal_only"},
 		{"draf", "draft", "all"},
 		{"arsip", "archived", "all"},
+		{"demo-publik", "published", "all"},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO courses (code, slug, title, status, audience, created_by)
 			VALUES ($1, $2, 'Kursus Uji', $3, $4, $5)`, fmt.Sprintf("MAP%d%s", i, suffix), c.name+"-"+suffix, c.status, c.audience, userID); err != nil {

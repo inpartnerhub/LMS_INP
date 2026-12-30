@@ -2,12 +2,18 @@ package course
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"inpartner-lms/internal/web"
 )
 
-const maxMetaDescription = 155
+const (
+	maxMetaDescription = 155
+	// demoSlugPrefix marks sample courses. They stay visible on the site but
+	// must not be offered in search results as if they were real.
+	demoSlugPrefix = "demo-"
+)
 
 // catalogPageMeta describes the public catalog. Searches, filters, sort orders
 // and later pages repeat the same courses, so only the plain catalog is
@@ -81,6 +87,7 @@ func coursePageMeta(ctx context.Context, c Course, schedules []CatalogSchedulePr
 	return web.PageMeta{
 		CanonicalPath: path,
 		Description:   desc,
+		NoIndex:       strings.HasPrefix(c.Slug, demoSlugPrefix),
 		OGImageURL:    image,
 		OGImageAlt:    imageAlt,
 		JSONLD: []any{course, web.BreadcrumbJSONLD(ctx,

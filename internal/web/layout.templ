@@ -120,6 +120,9 @@ templ siteHead(title string, loadLandingJS bool) {
 		<meta name="htmx-config" content='{"includeIndicatorStyles":false,"historyCacheSize":0,"refreshOnHistoryMiss":true}'/>
 		<meta name="description" content={ resolvedMetaDescription(ctx) }/>
 		<meta name="robots" content={ robotsDirective(ctx) }/>
+		if token := PageMetaFromContext(ctx).GoogleSiteVerification; token != "" {
+			<meta name="google-site-verification" content={ token }/>
+		}
 		if isIndexable(ctx) && publicPageURL(ctx) != "" {
 			<link rel="canonical" href={ publicPageURL(ctx) }/>
 			<meta property="og:url" content={ publicPageURL(ctx) }/>
@@ -143,7 +146,9 @@ templ siteHead(title string, loadLandingJS bool) {
 		<meta name="twitter:image:alt" content={ resolvedOGImageAlt(ctx, title) }/>
 		<title>{ title } | { BrandingFromContext(ctx).AppName }</title>
 		@jsonLDScripts()
-		<link rel="icon" type="image/svg+xml" href={ AssetURL("/static/img/logo-mark.svg") }/>
+		<link rel="icon" href="/favicon.ico" sizes="48x48"/>
+		<link rel="icon" type="image/svg+xml" sizes="any" href={ AssetURL("/static/img/logo-mark.svg") }/>
+		<link rel="apple-touch-icon" href={ AssetURL("/static/img/apple-touch-icon.png") }/>
 		// Same URL as the @font-face rule, or the browser fetches it twice.
 		<link rel="preload" href="/static/fonts/sofia-sans-extra-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/>
 		<link rel="preload" href="/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/>

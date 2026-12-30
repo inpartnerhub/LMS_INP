@@ -80,17 +80,19 @@ func (s *Service) ListLandingCourses(ctx context.Context, viewer *web.Principal,
 }
 
 // ListPublicSitemapCourses returns published, non-internal course slugs for
-// /sitemap.xml. Internal-only courses are excluded because the file is public.
+// /sitemap.xml. Internal-only courses are excluded because the file is public,
+// sample courses because they are noindex (see demoSlugPrefix).
 func (s *Service) ListPublicSitemapCourses(ctx context.Context) ([]web.SitemapCourse, error) {
 	const q = `
 		SELECT slug, updated_at
 		FROM courses
 		WHERE status = 'published'
 		  AND audience = 'all'
+		  AND NOT starts_with(slug, $1)
 		ORDER BY updated_at DESC, id DESC
 		LIMIT 5000
 	`
-	rows, err := s.pool.Query(ctx, q)
+	rows, err := s.pool.Query(ctx, q, demoSlugPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("list public sitemap courses: %w", err)
 	}
